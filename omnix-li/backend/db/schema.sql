@@ -54,6 +54,25 @@ CREATE TABLE IF NOT EXISTS post_analytics (
   recorded_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS li_tokens (
+  id                   SERIAL PRIMARY KEY,
+  account_label        VARCHAR(50)  NOT NULL UNIQUE, -- 'aram', 'aidin'
+  account_type         VARCHAR(20)  NOT NULL CHECK (account_type IN ('personal', 'company')),
+  person_id            VARCHAR(100),                 -- LinkedIn member ID (sub from userinfo)
+  person_name          VARCHAR(200),
+  access_token         TEXT         NOT NULL,
+  refresh_token        TEXT,
+  expires_at           TIMESTAMPTZ  NOT NULL,
+  refresh_expires_at   TIMESTAMPTZ,
+  scopes               TEXT,
+  created_at           TIMESTAMPTZ  DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ  DEFAULT NOW()
+);
+
+-- Also track LinkedIn post IDs so we can link back to them
+ALTER TABLE content_drafts ADD COLUMN IF NOT EXISTS li_post_id TEXT;
+ALTER TABLE content_drafts ADD COLUMN IF NOT EXISTS li_post_url TEXT;
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_drafts_status ON content_drafts(status);
 CREATE INDEX IF NOT EXISTS idx_drafts_profile ON content_drafts(profile_type);

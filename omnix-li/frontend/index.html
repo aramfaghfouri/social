@@ -57,6 +57,22 @@
         <a class="li-link" id="li-founder2" href="#" target="_blank" rel="noopener">👤 —</a>
         <a class="li-link" id="li-company"  href="#" target="_blank" rel="noopener">🏢 —</a>
       </div>
+
+      <div class="li-connect-panel">
+        <div class="li-links-label">LinkedIn Accounts</div>
+        <div id="li-accounts-list">
+          <div class="li-account-row" id="li-acc-aram">
+            <span class="li-acc-dot disconnected" id="li-dot-aram"></span>
+            <span class="li-acc-name">Aram</span>
+            <button class="li-acc-btn" id="li-btn-aram">Connect</button>
+          </div>
+          <div class="li-account-row" id="li-acc-aidin">
+            <span class="li-acc-dot disconnected" id="li-dot-aidin"></span>
+            <span class="li-acc-name">Aidin</span>
+            <button class="li-acc-btn" id="li-btn-aidin">Connect</button>
+          </div>
+        </div>
+      </div>
     </aside>
 
     <!-- Main -->
@@ -220,8 +236,20 @@
         <button class="btn-approve" id="btn-approve">✅ Approve</button>
         <button class="btn-reject"  id="btn-reject">❌ Reject</button>
         <button class="btn-regen"   id="btn-regen">🔄 Regenerate with Notes</button>
-        <button class="btn-copy"    id="btn-copy">📋 Copy to Clipboard</button>
-        <button class="btn-mark-posted" id="btn-mark-posted" style="display:none">📤 Mark as Posted</button>
+        <button class="btn-copy"    id="btn-copy">📋 Copy</button>
+      </div>
+
+      <div class="modal-post-section" id="modal-post-section" style="display:none">
+        <div class="modal-post-divider">Post to LinkedIn</div>
+        <div class="modal-post-actions">
+          <button class="btn-post-now" id="btn-post-now">🚀 Post Now</button>
+          <div class="schedule-wrap">
+            <input type="datetime-local" id="schedule-datetime" class="schedule-input" />
+            <button class="btn-schedule" id="btn-schedule">🗓 Schedule</button>
+          </div>
+          <button class="btn-mark-posted" id="btn-mark-posted">📤 Mark as Posted</button>
+        </div>
+        <div class="post-result" id="post-result"></div>
       </div>
 
       <div class="copy-hint" id="copy-hint">

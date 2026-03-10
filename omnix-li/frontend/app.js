@@ -386,10 +386,37 @@ function openDraftModal(d) {
   document.getElementById('modal-notes').value = '';
   document.getElementById('copy-hint').classList.remove('visible');
 
-  document.getElementById('btn-approve').style.display     = d.status === 'posted' ? 'none' : '';
-  document.getElementById('btn-reject').style.display      = d.status === 'posted' ? 'none' : '';
-  document.getElementById('btn-regen').style.display       = d.status === 'posted' ? 'none' : '';
-  document.getElementById('btn-mark-posted').style.display = d.status === 'approved' ? '' : 'none';
+  const isPosted   = d.status === 'posted';
+  const isApproved = d.status === 'approved';
+
+  document.getElementById('btn-approve').style.display  = isPosted ? 'none' : '';
+  document.getElementById('btn-reject').style.display   = isPosted ? 'none' : '';
+  document.getElementById('btn-regen').style.display    = isPosted ? 'none' : '';
+
+  // LinkedIn post section — show only for approved or posted drafts
+  const postSection = document.getElementById('modal-post-section');
+  postSection.style.display = (isApproved || isPosted) ? '' : 'none';
+
+  document.getElementById('btn-post-now').style.display  = isPosted ? 'none' : '';
+  document.getElementById('btn-schedule').style.display  = isPosted ? 'none' : '';
+  document.getElementById('btn-mark-posted').style.display = isPosted ? 'none' : '';
+  document.getElementById('post-result').textContent     = '';
+  document.getElementById('post-result').className       = 'post-result';
+
+  // Pre-fill schedule datetime to next hour
+  if (!isPosted) {
+    const next = new Date(Date.now() + 3600000);
+    next.setMinutes(0, 0, 0);
+    document.getElementById('schedule-datetime').value =
+      next.toISOString().slice(0, 16);
+  }
+
+  // Show posted link if already on LinkedIn
+  if (isPosted && d.li_post_url) {
+    const result = document.getElementById('post-result');
+    result.className = 'post-result success';
+    result.innerHTML = `✅ Live on LinkedIn: <a href="${d.li_post_url}" target="_blank" style="color:var(--green)">View post →</a>`;
+  }
 
   document.getElementById('modal-overlay').classList.add('open');
   textarea.focus();
@@ -423,9 +450,12 @@ async function approveDraft() {
   try {
     const content = document.getElementById('modal-content').value;
     await api(`/api/drafts/${currentDraftId}`, 'PATCH', { status: 'approved', content });
-    toast('✅ Approved! Copy it and schedule in LinkedIn.');
+    toast('✅ Approved! Post now or schedule below.');
+    document.getElementById('btn-approve').style.display     = 'none';
+    document.getElementById('modal-post-section').style.display = '';
+    document.getElementById('btn-post-now').style.display    = '';
+    document.getElementById('btn-schedule').style.display    = '';
     document.getElementById('btn-mark-posted').style.display = '';
-    document.getElementById('btn-approve').style.display = 'none';
     currentDraftStatus = 'approved';
     loadStats();
     refreshCurrentView();
@@ -572,6 +602,117 @@ async function fetchNews() {
   }
 }
 
+// ── LinkedIn account status ────────────────────────────────────────────────────
+let liAccounts = [];
+
+async function loadLinkedInStatus() {
+  try {
+    liAccounts = await api('/api/linkedin/status');
+  } catch {
+    liAccounts = [];
+  }
+
+  ['aram', 'aidin'].forEach(account => {
+    const token = liAccounts.find(a => a.account === account);
+    const dot   = document.getElementById(`li-dot-${account}`);
+    const btn   = document.getElementById(`li-btn-${account}`);
+    const row   = document.getElementById(`li-acc-${account}`);
+
+    const existing = row.querySelector('.li-acc-expiry');
+    if (existing) existing.remove();
+
+    if (token && !token.is_expired) {
+      dot.className   = `li-acc-dot ${token.expires_in_days <= 7 ? 'expiring' : 'connected'}`;
+      btn.textContent = 'Disconnect';
+      btn.className   = 'li-acc-btn disconnect-btn';
+      btn.onclick     = () => disconnectLinkedIn(account);
+
+      const expiry = document.createElement('div');
+      expiry.className   = 'li-acc-expiry';
+      expiry.textContent = token.expires_in_days <= 7
+        ? `⚠️ Expires in ${token.expires_in_days}d`
+        : `✓ ${token.person_name || account} · ${token.expires_in_days}d left`;
+      row.appendChild(expiry);
+    } else {
+      dot.className   = 'li-acc-dot disconnected';
+      btn.textContent = 'Connect';
+      btn.className   = 'li-acc-btn';
+      btn.onclick     = () => connectLinkedIn(account);
+    }
+  });
+}
+
+function connectLinkedIn(account) {
+  const win = window.open(`/api/linkedin/auth?account=${account}`, '_blank', 'width=600,height=700');
+  const poll = setInterval(async () => {
+    if (win && win.closed) {
+      clearInterval(poll);
+      await loadLinkedInStatus();
+      toast(`✅ LinkedIn account "${account}" connected`);
+    }
+  }, 1000);
+}
+
+async function disconnectLinkedIn(account) {
+  if (!confirm(`Disconnect LinkedIn account "${account}"?`)) return;
+  try {
+    await api(`/api/linkedin/disconnect/${account}`, 'DELETE');
+    toast(`Disconnected ${account}`);
+    await loadLinkedInStatus();
+  } catch (err) { toast(`Error: ${err.message}`); }
+}
+
+// ── LinkedIn post now ──────────────────────────────────────────────────────────
+async function postNow() {
+  if (!currentDraftId) return;
+  const btn    = document.getElementById('btn-post-now');
+  const result = document.getElementById('post-result');
+  btn.disabled    = true;
+  btn.textContent = '🚀 Posting...';
+  result.className = 'post-result';
+  result.textContent = '';
+  try {
+    const data = await api(`/api/linkedin/post/${currentDraftId}`, 'POST');
+    result.className = 'post-result success';
+    result.innerHTML = data.postUrl
+      ? `✅ Posted! <a href="${data.postUrl}" target="_blank" style="color:var(--green)">View on LinkedIn →</a>`
+      : '✅ Posted successfully!';
+    currentDraftStatus = 'posted';
+    document.getElementById('btn-approve').style.display  = 'none';
+    document.getElementById('btn-reject').style.display   = 'none';
+    document.getElementById('btn-regen').style.display    = 'none';
+    btn.style.display = 'none';
+    document.getElementById('btn-schedule').style.display = 'none';
+    loadStats();
+    refreshCurrentView();
+  } catch (err) {
+    result.className   = 'post-result error';
+    result.textContent = `❌ ${err.message}`;
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = '🚀 Post Now';
+  }
+}
+
+// ── LinkedIn schedule ──────────────────────────────────────────────────────────
+async function schedulePost() {
+  if (!currentDraftId) return;
+  const dt = document.getElementById('schedule-datetime').value;
+  if (!dt) { toast('Pick a date and time first'); return; }
+  const scheduledFor = new Date(dt).toISOString();
+  const result       = document.getElementById('post-result');
+  try {
+    await api(`/api/linkedin/schedule/${currentDraftId}`, 'POST', { scheduledFor });
+    result.className   = 'post-result success';
+    result.textContent = `✅ Scheduled for ${formatDate(scheduledFor)} — will post automatically.`;
+    toast('🗓 Scheduled!');
+    refreshCurrentView();
+  } catch (err) {
+    result.className   = 'post-result error';
+    result.textContent = `❌ ${err.message}`;
+  }
+}
+
 // ── Config / Identity ─────────────────────────────────────────────────────────
 async function loadConfig() {
   try {
@@ -618,6 +759,8 @@ document.getElementById('btn-approve').addEventListener('click', approveDraft);
 document.getElementById('btn-reject').addEventListener('click', rejectDraft);
 document.getElementById('btn-regen').addEventListener('click', regenDraft);
 document.getElementById('btn-copy').addEventListener('click', copyModalContent);
+document.getElementById('btn-post-now').addEventListener('click', postNow);
+document.getElementById('btn-schedule').addEventListener('click', schedulePost);
 document.getElementById('btn-mark-posted').addEventListener('click', markPosted);
 
 document.getElementById('btn-generate-all').addEventListener('click', generateBatch);
@@ -648,5 +791,8 @@ document.addEventListener('keydown', (e) => {
   await loadOptions();
   loadStats();
   loadAllPosts();
+  loadLinkedInStatus();
   setInterval(loadStats, 30000);
+  // Refresh LinkedIn token status every 5 minutes
+  setInterval(loadLinkedInStatus, 5 * 60 * 1000);
 })();

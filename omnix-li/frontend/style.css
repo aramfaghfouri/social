@@ -599,6 +599,118 @@ body {
 .date-full { font-size: 12px; color: var(--text); }
 .date-rel  { font-size: 11px; color: var(--text-muted); }
 
+/* ── LinkedIn Connect Panel ──────────────────────────────────────────────────── */
+.li-connect-panel {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.li-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+.li-acc-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.li-acc-dot.connected    { background: var(--green); }
+.li-acc-dot.disconnected { background: var(--text-muted); }
+.li-acc-dot.expiring     { background: var(--yellow); }
+.li-acc-name  { flex: 1; font-size: 13px; color: var(--text); }
+.li-acc-btn {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.li-acc-btn:hover          { background: var(--accent); color: #fff; border-color: var(--accent); }
+.li-acc-btn.disconnect-btn { color: var(--red); border-color: var(--red); }
+.li-acc-btn.disconnect-btn:hover { background: var(--red); color: #fff; }
+.li-acc-expiry {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-left: 16px;
+  margin-top: -2px;
+}
+
+/* ── Modal Post Section ───────────────────────────────────────────────────────── */
+.modal-post-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.modal-post-divider {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+.modal-post-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.btn-post-now {
+  background: #0a66c2;
+  color: #fff;
+  border: none;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn-post-now:hover    { opacity: 0.85; }
+.btn-post-now:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.schedule-wrap {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.schedule-input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: var(--font);
+}
+.schedule-input:focus { outline: none; border-color: var(--accent); }
+
+.btn-schedule {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-schedule:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+.post-result {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.post-result.success { color: var(--green); }
+.post-result.error   { color: var(--red); }
+
 /* ── LinkedIn Quick Links ────────────────────────────────────────────────────── */
 .li-links {
   margin-top: 12px;

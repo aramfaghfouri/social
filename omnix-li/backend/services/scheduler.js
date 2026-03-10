@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { generateDailyBatch } from './contentGenerator.js';
-import { ingestAllFeeds } from './newsIngestion.js';
+import { ingestAllFeeds }     from './newsIngestion.js';
+import { processScheduledPosts } from './linkedinPost.js';
 
 /**
  * Start all scheduled tasks.
@@ -55,6 +56,16 @@ export function startScheduler() {
       console.log(`[scheduler] Evening ingestion: ${count} new items`);
     } catch (err) {
       console.error('[scheduler] Evening ingestion failed:', err.message);
+    }
+  });
+
+  // Auto-post scheduled drafts — every minute
+  cron.schedule('* * * * *', async () => {
+    try {
+      const count = await processScheduledPosts();
+      if (count > 0) console.log(`[scheduler] Auto-posted ${count} scheduled draft(s)`);
+    } catch (err) {
+      console.error('[scheduler] Auto-post check failed:', err.message);
     }
   });
 

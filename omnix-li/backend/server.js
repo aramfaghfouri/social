@@ -9,8 +9,10 @@ dotenv.config();
 import draftsRouter   from './routes/drafts.js';
 import newsRouter     from './routes/news.js';
 import generateRouter from './routes/generate.js';
+import linkedinRouter from './routes/linkedin.js';
 import { initTelegramBot } from './services/telegram.js';
 import { startScheduler }  from './services/scheduler.js';
+import { runMigrations }   from './db/migrate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +29,7 @@ app.use(express.static(path.join(__dirname, '..', 'frontend')));
 app.use('/api/drafts',   draftsRouter);
 app.use('/api/news',     newsRouter);
 app.use('/api/generate', generateRouter);
+app.use('/api/linkedin', linkedinRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -55,8 +58,11 @@ app.get('*', (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
   console.log(`\n🚀 Omnix LI running at http://localhost:${PORT}\n`);
+
+  // Apply any pending DB migrations
+  await runMigrations();
 
   // Start Telegram bot
   initTelegramBot();
