@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+echo ""
+echo "  Omnix LI — LinkedIn Growth System"
+echo "  ==================================="
+echo ""
+
+# ── Check dependencies ────────────────────────────────────────────────────────
+if ! command -v node &>/dev/null; then
+  echo "  ERROR: Node.js is not installed." && exit 1
+fi
+if ! command -v docker &>/dev/null; then
+  echo "  ERROR: Docker is not installed." && exit 1
+fi
+if [ ! -f .env ]; then
+  echo "  ERROR: .env file not found. Copy .env.example and fill in your values." && exit 1
+fi
+if [ ! -d node_modules ]; then
+  echo "  Installing dependencies..."
+  npm install --silent
+fi
+
+# ── Start database ────────────────────────────────────────────────────────────
+echo "  Starting database..."
+docker compose up -d postgres
+
+echo "  Waiting for Postgres to be ready..."
+until docker exec omnix_li_db pg_isready -U omnix -d omnix_li -q 2>/dev/null; do
+  sleep 1
+done
+echo "  Database ready."
+echo ""
+
+# ── Start app ─────────────────────────────────────────────────────────────────
+echo "  Starting app at http://localhost:${PORT:-3000}"
+echo ""
+npm run dev

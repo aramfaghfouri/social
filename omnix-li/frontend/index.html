@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Omnix LI — LinkedIn Content Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="logo">
+        <span class="logo-icon">⚡</span>
+        <span class="logo-text">Omnix LI</span>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-view="drafts">
+          <span>📝</span> Drafts
+          <span class="badge" id="pending-badge">0</span>
+        </button>
+        <button class="nav-btn" data-view="approved">
+          <span>✅</span> Approved
+        </button>
+        <button class="nav-btn" data-view="posted">
+          <span>📤</span> Posted
+        </button>
+        <button class="nav-btn" data-view="news">
+          <span>📰</span> News Feed
+        </button>
+        <button class="nav-btn" data-view="generate">
+          <span>✨</span> Generate
+        </button>
+      </nav>
+
+      <div class="stats-box" id="stats-box">
+        <div class="stat"><span class="stat-num" id="stat-pending">—</span><span>Pending</span></div>
+        <div class="stat"><span class="stat-num" id="stat-approved">—</span><span>Approved</span></div>
+        <div class="stat"><span class="stat-num" id="stat-posted">—</span><span>Posted</span></div>
+      </div>
+
+      <button class="btn-generate-all" id="btn-generate-all">
+        🔄 Generate Today's Batch
+      </button>
+      <button class="btn-ingest-news" id="btn-ingest-news">
+        📡 Fetch News Now
+      </button>
+
+      <div class="li-links" id="li-links">
+        <div class="li-links-label">Open LinkedIn</div>
+        <a class="li-link" id="li-founder1" href="#" target="_blank" rel="noopener">👤 —</a>
+        <a class="li-link" id="li-founder2" href="#" target="_blank" rel="noopener">👤 —</a>
+        <a class="li-link" id="li-company"  href="#" target="_blank" rel="noopener">🏢 —</a>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+
+      <!-- Toast -->
+      <div class="toast" id="toast"></div>
+
+      <!-- ── DRAFTS VIEW ── -->
+      <section class="view active" id="view-drafts">
+        <div class="view-header">
+          <h1>Pending Drafts</h1>
+          <div class="filters">
+            <select id="filter-profile">
+              <option value="">All profiles</option>
+              <option value="personal">Personal</option>
+              <option value="company">Company</option>
+            </select>
+            <select id="filter-pillar">
+              <option value="">All pillars</option>
+            </select>
+          </div>
+        </div>
+        <div class="card-grid" id="drafts-grid">
+          <div class="loading">Loading drafts...</div>
+        </div>
+      </section>
+
+      <!-- ── APPROVED VIEW ── -->
+      <section class="view" id="view-approved">
+        <div class="view-header">
+          <h1>Approved — Ready to Post</h1>
+        </div>
+        <div class="card-grid" id="approved-grid">
+          <div class="loading">Loading...</div>
+        </div>
+      </section>
+
+      <!-- ── POSTED VIEW ── -->
+      <section class="view" id="view-posted">
+        <div class="view-header">
+          <h1>Posted</h1>
+        </div>
+        <div class="card-grid" id="posted-grid">
+          <div class="loading">Loading...</div>
+        </div>
+      </section>
+
+      <!-- ── NEWS VIEW ── -->
+      <section class="view" id="view-news">
+        <div class="view-header">
+          <h1>News Feed</h1>
+          <div class="filters">
+            <select id="filter-news-category">
+              <option value="">All categories</option>
+              <option value="voice_ai">Voice AI</option>
+              <option value="sales_ai">Sales AI</option>
+              <option value="insurtech">InsurTech</option>
+              <option value="ai_agents">AI Agents</option>
+              <option value="fintech">FinTech</option>
+            </select>
+            <label class="toggle-label">
+              <input type="checkbox" id="toggle-unused"> Unused only
+            </label>
+          </div>
+        </div>
+        <div class="news-list" id="news-list">
+          <div class="loading">Loading news...</div>
+        </div>
+      </section>
+
+      <!-- ── GENERATE VIEW ── -->
+      <section class="view" id="view-generate">
+        <div class="view-header">
+          <h1>Generate Post</h1>
+        </div>
+        <div class="generate-form card">
+          <div class="form-row">
+            <label>Profile</label>
+            <select id="gen-profile">
+              <option value="personal">Personal</option>
+              <option value="company">Company</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>Pillar</label>
+            <select id="gen-pillar"></select>
+          </div>
+          <div class="form-row">
+            <label>Format</label>
+            <select id="gen-format"></select>
+          </div>
+          <div class="form-row">
+            <label>Seed / Direction <span class="optional">(optional)</span></label>
+            <textarea id="gen-context" rows="3" placeholder="E.g. 'focus on overtalk metric' or 'based on ElevenLabs funding news'"></textarea>
+          </div>
+          <div class="form-row">
+            <label>News Item <span class="optional">(optional — ID from News tab)</span></label>
+            <input type="number" id="gen-news-id" placeholder="News item ID" />
+          </div>
+          <button class="btn-primary" id="btn-generate-single">
+            ✨ Generate Draft
+          </button>
+          <p class="form-note">Generated drafts appear in Pending and are sent to Telegram.</p>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ── DRAFT DETAIL MODAL ── -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal" id="draft-modal">
+      <button class="modal-close" id="modal-close">✕</button>
+
+      <div class="modal-meta" id="modal-meta"></div>
+
+      <div class="modal-content-wrap">
+        <label class="modal-label">Post Content</label>
+        <textarea class="modal-textarea" id="modal-content"></textarea>
+        <div class="char-count" id="char-count">0 / 3000</div>
+      </div>
+
+      <div class="modal-notes-wrap">
+        <label class="modal-label">Editor Notes <span class="optional">(for AI regeneration)</span></label>
+        <textarea class="modal-notes" id="modal-notes" rows="2" placeholder="Notes for Claude to improve the post..."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-approve" id="btn-approve">✅ Approve</button>
+        <button class="btn-reject"  id="btn-reject">❌ Reject</button>
+        <button class="btn-regen"   id="btn-regen">🔄 Regenerate with Notes</button>
+        <button class="btn-copy"    id="btn-copy">📋 Copy to Clipboard</button>
+        <button class="btn-mark-posted" id="btn-mark-posted" style="display:none">📤 Mark as Posted</button>
+      </div>
+
+      <div class="copy-hint" id="copy-hint">
+        ✅ Copied! Open LinkedIn and paste to schedule.
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
