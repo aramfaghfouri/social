@@ -1,18 +1,17 @@
 // Omnix LI — Dashboard App
 
-const API = '';  // same origin
+const API = '';
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let currentDraftId = null;
+let currentDraftId   = null;
 let currentDraftStatus = null;
-let options = { pillars: [], formats: [] };
+let options          = { pillars: [], formats: [] };
+let allPostsViewMode = 'list';   // 'list' | 'grid'
+let allPostsSort     = { col: 'created_at', dir: 'desc' };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 async function api(path, method = 'GET', body = null) {
-  const opts = {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-  };
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
   const res = await fetch(API + path, opts);
   if (!res.ok) {
@@ -37,6 +36,13 @@ function timeAgo(dateStr) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+function formatDate(dateStr) {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
 function pillarLabel(key) {
   const p = options.pillars.find(p => p.key === key);
   return p ? p.label : key;
@@ -51,6 +57,10 @@ function categoryIcon(cat) {
   return { voice_ai: '🎙️', sales_ai: '💼', insurtech: '🏢', ai_agents: '🤖', fintech: '💰' }[cat] || '📰';
 }
 
+function escapeHtml(str = '') {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
 // ── Views ─────────────────────────────────────────────────────────────────────
 function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -58,6 +68,7 @@ function showView(name) {
   document.getElementById(`view-${name}`).classList.add('active');
   document.querySelector(`[data-view="${name}"]`).classList.add('active');
 
+  if (name === 'all')      loadAllPosts();
   if (name === 'drafts')   loadDrafts();
   if (name === 'approved') loadApproved();
   if (name === 'posted')   loadPosted();
@@ -78,7 +89,133 @@ async function loadStats() {
   } catch {}
 }
 
-// ── Draft Card ─────────────────────────────────────────────────────────────────
+// ── All Posts List View ───────────────────────────────────────────────────────
+async function loadAllPosts() {
+  const container = document.getElementById('all-posts-container');
+  container.innerHTML = '<div class="loading">Loading posts...</div>';
+
+  const status  = document.getElementById('all-filter-status').value;
+  const profile = document.getElementById('all-filter-profile').value;
+  const pillar  = document.getElementById('all-filter-pillar').value;
+
+  try {
+    let url = '/api/drafts?limit=200';
+    if (status)  url += `&status=${status}`;
+    if (profile) url += `&profile_type=${profile}`;
+    const drafts = await api(url);
+
+    const filtered = pillar ? drafts.filter(d => d.pillar === pillar) : drafts;
+
+    // Sort
+    filtered.sort((a, b) => {
+      let av = a[allPostsSort.col] || '';
+      let bv = b[allPostsSort.col] || '';
+      if (allPostsSort.col === 'created_at' || allPostsSort.col === 'posted_at') {
+        av = new Date(av || 0); bv = new Date(bv || 0);
+      }
+      if (av < bv) return allPostsSort.dir === 'asc' ? -1 : 1;
+      if (av > bv) return allPostsSort.dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    if (!filtered.length) {
+      container.innerHTML = '<div class="empty-state">No posts found.</div>';
+      return;
+    }
+
+    container.innerHTML = '';
+    if (allPostsViewMode === 'list') {
+      container.appendChild(buildListView(filtered));
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'card-grid';
+      filtered.forEach(d => grid.appendChild(buildDraftCard(d, d.status === 'approved')));
+      container.appendChild(grid);
+    }
+  } catch (err) {
+    container.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+  }
+}
+
+function buildListView(drafts) {
+  const cols = [
+    { key: 'id',         label: '#',        sortable: true  },
+    { key: 'profile_type', label: 'Profile', sortable: true  },
+    { key: 'pillar',     label: 'Pillar',   sortable: true  },
+    { key: 'format',     label: 'Format',   sortable: false },
+    { key: 'status',     label: 'Status',   sortable: true  },
+    { key: 'created_at', label: 'Created',  sortable: true  },
+    { key: 'posted_at',  label: 'Posted',   sortable: true  },
+    { key: 'content',    label: 'Preview',  sortable: false },
+  ];
+
+  const table = document.createElement('table');
+  table.className = 'post-list';
+
+  // Header
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  cols.forEach(col => {
+    const th = document.createElement('th');
+    th.className = `col-${col.key.replace('_','-')}`;
+    const isSorted = allPostsSort.col === col.key;
+    th.innerHTML = col.label + (col.sortable
+      ? `<span class="sort-icon">${isSorted ? (allPostsSort.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>`
+      : '');
+    if (isSorted) th.classList.add('sorted');
+    if (col.sortable) {
+      th.addEventListener('click', () => {
+        if (allPostsSort.col === col.key) {
+          allPostsSort.dir = allPostsSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          allPostsSort.col = col.key;
+          allPostsSort.dir = 'desc';
+        }
+        loadAllPosts();
+      });
+    }
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  table.appendChild(thead);
+
+  // Body
+  const tbody = document.createElement('tbody');
+  drafts.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.addEventListener('click', () => openDraftModal(d));
+
+    const profileClass = d.profile_type === 'personal' ? 'badge-personal' : 'badge-company';
+    const profileLabel = d.profile_type === 'personal' ? '👤 Personal' : '🏢 Company';
+
+    tr.innerHTML = `
+      <td class="col-id">#${d.id}</td>
+      <td class="col-profile"><span class="card-profile-badge ${profileClass}">${profileLabel}</span></td>
+      <td class="col-pillar">${escapeHtml(pillarLabel(d.pillar))}</td>
+      <td class="col-format">${escapeHtml(formatLabel(d.format))}</td>
+      <td class="col-status"><span class="status-pill status-${d.status}">${d.status}</span></td>
+      <td class="col-date">
+        <div class="date-cell">
+          <span class="date-full">${formatDate(d.created_at)}</span>
+          <span class="date-rel">${timeAgo(d.created_at)}</span>
+        </div>
+      </td>
+      <td class="col-date">
+        <div class="date-cell">
+          ${d.posted_at
+            ? `<span class="date-full">${formatDate(d.posted_at)}</span><span class="date-rel">${timeAgo(d.posted_at)}</span>`
+            : '<span class="date-rel">—</span>'}
+        </div>
+      </td>
+      <td class="col-preview"><div class="preview-text">${escapeHtml(d.content)}</div></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  return table;
+}
+
+// ── Draft Card (grid view) ─────────────────────────────────────────────────────
 function buildDraftCard(d, showCopy = false) {
   const profileClass = d.profile_type === 'personal' ? 'badge-personal' : 'badge-company';
   const profileLabel = d.profile_type === 'personal' ? '👤 Personal' : '🏢 Company';
@@ -94,16 +231,20 @@ function buildDraftCard(d, showCopy = false) {
     </div>
     <div class="card-preview">${escapeHtml(d.content)}</div>
     <div class="card-footer">
-      <span class="card-time">${timeAgo(d.created_at)}</span>
+      <div class="date-cell">
+        <span class="date-full">${formatDate(d.created_at)}</span>
+        <span class="date-rel">${timeAgo(d.created_at)}</span>
+      </div>
       <span class="card-format">${formatLabel(d.format)}</span>
       ${showCopy ? `<button class="card-copy-btn" data-copy="${d.id}">📋 Copy</button>` : ''}
     </div>
+    ${d.posted_at ? `<div class="card-posted-badge">📤 Posted ${formatDate(d.posted_at)}</div>` : ''}
   `;
 
   card.addEventListener('click', (e) => {
     if (e.target.classList.contains('card-copy-btn')) {
       e.stopPropagation();
-      copyDraft(d);
+      copyDraftContent(d.content);
       return;
     }
     openDraftModal(d);
@@ -112,25 +253,17 @@ function buildDraftCard(d, showCopy = false) {
   return card;
 }
 
-function escapeHtml(str) {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-
-// ── Load Drafts ───────────────────────────────────────────────────────────────
+// ── Load Pending / Approved / Posted ─────────────────────────────────────────
 async function loadDrafts() {
   const grid = document.getElementById('drafts-grid');
   grid.innerHTML = '<div class="loading">Loading drafts...</div>';
-
   const profile = document.getElementById('filter-profile').value;
   const pillar  = document.getElementById('filter-pillar').value;
-
   try {
     let url = '/api/drafts?status=pending';
     if (profile) url += `&profile_type=${profile}`;
     const drafts = await api(url);
-
     const filtered = pillar ? drafts.filter(d => d.pillar === pillar) : drafts;
-
     grid.innerHTML = '';
     if (!filtered.length) {
       grid.innerHTML = '<div class="empty-state">No pending drafts. Generate a batch to get started.</div>';
@@ -178,22 +311,18 @@ async function loadPosted() {
 async function loadNews() {
   const list = document.getElementById('news-list');
   list.innerHTML = '<div class="loading">Loading news...</div>';
-
   const cat    = document.getElementById('filter-news-category').value;
   const unused = document.getElementById('toggle-unused').checked;
-
   try {
     let url = '/api/news?limit=80';
     if (cat)    url += `&category=${cat}`;
     if (unused) url += '&unused=true';
     const items = await api(url);
-
     list.innerHTML = '';
     if (!items.length) {
       list.innerHTML = '<div class="empty-state">No news items yet. Click "Fetch News Now" to ingest.</div>';
       return;
     }
-
     items.forEach(item => {
       const scoreClass = item.relevance_score >= 8 ? 'score-high' : item.relevance_score >= 6 ? 'score-mid' : 'score-low';
       const el = document.createElement('div');
@@ -206,17 +335,14 @@ async function loadNews() {
           </div>
           <div class="news-meta">
             <span>${categoryIcon(item.category)} ${item.source_name}</span>
-            <span>${timeAgo(item.ingested_at)}</span>
+            <span>${formatDate(item.ingested_at)}</span>
             ${item.used_in_post ? '<span class="news-used">used</span>' : ''}
           </div>
         </div>
         <div class="news-actions">
-          <button class="btn-use-news" data-news-id="${item.id}" data-news-title="${escapeHtml(item.title)}">
-            ✨ Use
-          </button>
+          <button class="btn-use-news" data-news-id="${item.id}">✨ Use</button>
         </div>
       `;
-
       el.querySelector('.btn-use-news').addEventListener('click', () => {
         showView('generate');
         document.getElementById('gen-news-id').value = item.id;
@@ -225,7 +351,6 @@ async function loadNews() {
         document.getElementById('gen-context').value = `Based on: ${item.title}`;
         toast(`News item #${item.id} pre-filled in Generate form`);
       });
-
       list.appendChild(el);
     });
   } catch (err) {
@@ -235,19 +360,23 @@ async function loadNews() {
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
 function openDraftModal(d) {
-  currentDraftId = d.id;
+  currentDraftId     = d.id;
   currentDraftStatus = d.status;
 
-  const meta = document.getElementById('modal-meta');
   const profileClass = d.profile_type === 'personal' ? 'badge-personal' : 'badge-company';
-  meta.innerHTML = `
+  document.getElementById('modal-meta').innerHTML = `
     <span class="card-profile-badge ${profileClass}">${d.profile_type === 'personal' ? '👤 Personal' : '🏢 Company'}</span>
     <span class="card-pillar">${pillarLabel(d.pillar)}</span>
     <span>·</span>
     <span>${formatLabel(d.format)}</span>
     <span>·</span>
-    <span>#${d.id}</span>
-    ${d.news_title ? `<span>· 📰 <a href="${d.news_url}" target="_blank" style="color:var(--accent)">${escapeHtml(d.news_title)}</a></span>` : ''}
+    <span class="status-pill status-${d.status}">${d.status}</span>
+    <span>·</span>
+    <span style="font-size:12px;color:var(--text-muted)">#${d.id}</span>
+    <br/>
+    <span style="font-size:12px;color:var(--text-muted)">Created: ${formatDate(d.created_at)}</span>
+    ${d.posted_at ? `<span style="font-size:12px;color:var(--accent)"> · Posted: ${formatDate(d.posted_at)}</span>` : ''}
+    ${d.news_title ? `<br/><span style="font-size:12px">📰 <a href="${d.news_url}" target="_blank" style="color:var(--accent)">${escapeHtml(d.news_title)}</a></span>` : ''}
   `;
 
   const textarea = document.getElementById('modal-content');
@@ -257,9 +386,10 @@ function openDraftModal(d) {
   document.getElementById('modal-notes').value = '';
   document.getElementById('copy-hint').classList.remove('visible');
 
-  // Show/hide mark-as-posted button
-  document.getElementById('btn-mark-posted').style.display =
-    d.status === 'approved' ? '' : 'none';
+  document.getElementById('btn-approve').style.display     = d.status === 'posted' ? 'none' : '';
+  document.getElementById('btn-reject').style.display      = d.status === 'posted' ? 'none' : '';
+  document.getElementById('btn-regen').style.display       = d.status === 'posted' ? 'none' : '';
+  document.getElementById('btn-mark-posted').style.display = d.status === 'approved' ? '' : 'none';
 
   document.getElementById('modal-overlay').classList.add('open');
   textarea.focus();
@@ -271,17 +401,17 @@ function closeModal() {
 }
 
 function updateCharCount() {
-  const ta = document.getElementById('modal-content');
+  const ta    = document.getElementById('modal-content');
   const count = ta.value.length;
-  const el = document.getElementById('char-count');
+  const el    = document.getElementById('char-count');
   el.textContent = `${count} / 3000`;
   el.classList.toggle('over', count > 3000);
 }
 
-async function copyDraft(d) {
+async function copyDraftContent(content) {
   try {
-    await navigator.clipboard.writeText(d.content);
-    toast('📋 Copied to clipboard — paste into LinkedIn');
+    await navigator.clipboard.writeText(content);
+    toast('📋 Copied! Open LinkedIn and paste.');
   } catch {
     toast('Copy failed — select text manually');
   }
@@ -295,12 +425,11 @@ async function approveDraft() {
     await api(`/api/drafts/${currentDraftId}`, 'PATCH', { status: 'approved', content });
     toast('✅ Approved! Copy it and schedule in LinkedIn.');
     document.getElementById('btn-mark-posted').style.display = '';
+    document.getElementById('btn-approve').style.display = 'none';
+    currentDraftStatus = 'approved';
     loadStats();
-    closeModal();
-    loadDrafts();
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  }
+    refreshCurrentView();
+  } catch (err) { toast(`Error: ${err.message}`); }
 }
 
 async function rejectDraft() {
@@ -309,11 +438,9 @@ async function rejectDraft() {
     await api(`/api/drafts/${currentDraftId}`, 'PATCH', { status: 'rejected' });
     toast('❌ Rejected');
     closeModal();
-    loadDrafts();
     loadStats();
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  }
+    refreshCurrentView();
+  } catch (err) { toast(`Error: ${err.message}`); }
 }
 
 async function regenDraft() {
@@ -326,12 +453,11 @@ async function regenDraft() {
     await api(`/api/generate/regenerate/${currentDraftId}`, 'POST', {
       editorNotes: notes || 'Rewrite with a fresh angle and stronger hook.',
     });
-    toast('🔄 Regenerating... check Telegram or refresh in a moment.');
+    toast('🔄 Regenerating — check Telegram or refresh in a moment.');
     closeModal();
-    setTimeout(loadDrafts, 5000);
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  } finally {
+    setTimeout(refreshCurrentView, 5000);
+  } catch (err) { toast(`Error: ${err.message}`); }
+  finally {
     btn.disabled = false;
     btn.textContent = '🔄 Regenerate with Notes';
   }
@@ -344,10 +470,8 @@ async function markPosted() {
     toast('📤 Marked as posted!');
     closeModal();
     loadStats();
-    loadApproved();
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  }
+    refreshCurrentView();
+  } catch (err) { toast(`Error: ${err.message}`); }
 }
 
 async function copyModalContent() {
@@ -357,32 +481,35 @@ async function copyModalContent() {
     document.getElementById('copy-hint').classList.add('visible');
     toast('📋 Copied! Open LinkedIn and paste.');
   } catch {
-    toast('Copy failed — please select and copy manually');
+    toast('Copy failed — select and copy manually');
   }
 }
 
-// ── Generate Form ─────────────────────────────────────────────────────────────
+function refreshCurrentView() {
+  const active = document.querySelector('.nav-btn.active')?.dataset?.view;
+  if (active === 'all')      loadAllPosts();
+  if (active === 'drafts')   loadDrafts();
+  if (active === 'approved') loadApproved();
+  if (active === 'posted')   loadPosted();
+}
+
+// ── Generate ──────────────────────────────────────────────────────────────────
 async function loadOptions() {
   options = await api('/api/generate/options');
 
-  // Populate pillar filter in drafts view
-  const filterPillar = document.getElementById('filter-pillar');
-  options.pillars.forEach(p => {
-    const opt = document.createElement('option');
-    opt.value = p.key;
-    opt.textContent = p.label;
-    filterPillar.appendChild(opt);
+  // Populate pillar filters
+  ['filter-pillar', 'all-filter-pillar', 'gen-pillar'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    options.pillars.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.key;
+      opt.textContent = p.label;
+      el.appendChild(opt);
+    });
   });
 
-  // Populate generate form
-  const genPillar = document.getElementById('gen-pillar');
   const genFormat = document.getElementById('gen-format');
-  options.pillars.forEach(p => {
-    const opt = document.createElement('option');
-    opt.value = p.key;
-    opt.textContent = p.label;
-    genPillar.appendChild(opt);
-  });
   options.formats.forEach(f => {
     const opt = document.createElement('option');
     opt.value = f.key;
@@ -395,30 +522,21 @@ async function generateSingle() {
   const btn = document.getElementById('btn-generate-single');
   btn.disabled = true;
   btn.textContent = '✨ Generating...';
-
   try {
     const pillarKey   = document.getElementById('gen-pillar').value;
     const formatKey   = document.getElementById('gen-format').value;
     const profileType = document.getElementById('gen-profile').value;
     const extraContext = document.getElementById('gen-context').value.trim();
     const newsItemId  = document.getElementById('gen-news-id').value;
-
     await api('/api/generate/single', 'POST', {
-      pillarKey,
-      formatKey,
-      profileType,
+      pillarKey, formatKey, profileType,
       extraContext: extraContext || undefined,
       newsItemId: newsItemId ? +newsItemId : undefined,
     });
-
-    toast('✨ Generating... check Telegram or Pending tab in ~10s');
-    setTimeout(() => {
-      loadDrafts();
-      loadStats();
-    }, 12000);
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  } finally {
+    toast('✨ Generating — check Telegram or Pending tab in ~10s');
+    setTimeout(() => { loadDrafts(); loadStats(); }, 12000);
+  } catch (err) { toast(`Error: ${err.message}`); }
+  finally {
     btn.disabled = false;
     btn.textContent = '✨ Generate Draft';
   }
@@ -432,13 +550,9 @@ async function generateBatch() {
     await api('/api/generate/batch', 'POST');
     toast('🔄 Batch started — drafts will appear shortly');
     setTimeout(() => { loadDrafts(); loadStats(); }, 15000);
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  } finally {
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = '🔄 Generate Today\'s Batch';
-    }, 30000);
+  } catch (err) { toast(`Error: ${err.message}`); }
+  finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 Generate Today\'s Batch'; }, 30000);
   }
 }
 
@@ -449,20 +563,49 @@ async function fetchNews() {
   try {
     await api('/api/news/ingest', 'POST');
     toast('📡 News fetch started — check News tab in ~30s');
-    setTimeout(() => { if (document.getElementById('view-news').classList.contains('active')) loadNews(); }, 30000);
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  } finally {
     setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = '📡 Fetch News Now';
-    }, 10000);
+      if (document.getElementById('view-news').classList.contains('active')) loadNews();
+    }, 30000);
+  } catch (err) { toast(`Error: ${err.message}`); }
+  finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = '📡 Fetch News Now'; }, 10000);
   }
+}
+
+// ── Config / Identity ─────────────────────────────────────────────────────────
+async function loadConfig() {
+  try {
+    const cfg = await api('/api/config');
+    document.title = `${cfg.product} LI — LinkedIn Dashboard`;
+    document.querySelector('.logo-text').textContent = `${cfg.product} LI`;
+
+    const f1 = document.getElementById('li-founder1');
+    const f2 = document.getElementById('li-founder2');
+    const co = document.getElementById('li-company');
+
+    if (cfg.li.founder1) { f1.href = cfg.li.founder1; f1.textContent = `👤 ${cfg.founder1.split(' ')[0]}`; }
+    if (cfg.li.founder2) { f2.href = cfg.li.founder2; f2.textContent = `👤 ${cfg.founder2.split(' ')[0]}`; }
+    if (cfg.li.company)  { co.href = cfg.li.company;  co.textContent = `🏢 ${cfg.company}`; }
+  } catch {}
 }
 
 // ── Event Listeners ───────────────────────────────────────────────────────────
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => showView(btn.dataset.view));
+});
+
+document.getElementById('btn-view-list').addEventListener('click', () => {
+  allPostsViewMode = 'list';
+  document.getElementById('btn-view-list').classList.add('active');
+  document.getElementById('btn-view-grid').classList.remove('active');
+  loadAllPosts();
+});
+
+document.getElementById('btn-view-grid').addEventListener('click', () => {
+  allPostsViewMode = 'grid';
+  document.getElementById('btn-view-grid').classList.add('active');
+  document.getElementById('btn-view-list').classList.remove('active');
+  loadAllPosts();
 });
 
 document.getElementById('modal-close').addEventListener('click', closeModal);
@@ -485,42 +628,25 @@ document.getElementById('filter-profile').addEventListener('change', loadDrafts)
 document.getElementById('filter-pillar').addEventListener('change', loadDrafts);
 document.getElementById('filter-news-category').addEventListener('change', loadNews);
 document.getElementById('toggle-unused').addEventListener('change', loadNews);
+document.getElementById('all-filter-status').addEventListener('change', loadAllPosts);
+document.getElementById('all-filter-profile').addEventListener('change', loadAllPosts);
+document.getElementById('all-filter-pillar').addEventListener('change', loadAllPosts);
 
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
   if (!currentDraftId) return;
   if (e.key === 'Escape') { closeModal(); return; }
-  if (e.key === 'a' && !e.target.matches('textarea, input')) approveDraft();
-  if (e.key === 'r' && !e.target.matches('textarea, input')) rejectDraft();
+  if (e.target.matches('textarea, input')) return;
+  if (e.key === 'a') approveDraft();
+  if (e.key === 'r') rejectDraft();
+  if (e.key === 'c') copyModalContent();
 });
-
-// ── Config / Identity ─────────────────────────────────────────────────────────
-async function loadConfig() {
-  try {
-    const cfg = await api('/api/config');
-
-    // Page title
-    document.title = `${cfg.product} LI — LinkedIn Dashboard`;
-    document.querySelector('.logo-text').textContent = `${cfg.product} LI`;
-
-    // LinkedIn quick-open links
-    const f1 = document.getElementById('li-founder1');
-    const f2 = document.getElementById('li-founder2');
-    const co = document.getElementById('li-company');
-
-    if (cfg.li.founder1) { f1.href = cfg.li.founder1; f1.textContent = `👤 ${cfg.founder1.split(' ')[0]}`; }
-    if (cfg.li.founder2) { f2.href = cfg.li.founder2; f2.textContent = `👤 ${cfg.founder2.split(' ')[0]}`; }
-    if (cfg.li.company)  { co.href = cfg.li.company;  co.textContent = `🏢 ${cfg.company}`; }
-  } catch {}
-}
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 (async () => {
   await loadConfig();
   await loadOptions();
   loadStats();
-  loadDrafts();
-
-  // Auto-refresh stats every 30s
+  loadAllPosts();
   setInterval(loadStats, 30000);
 })();

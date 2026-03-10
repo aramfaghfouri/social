@@ -234,8 +234,20 @@ body {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.card-time { font-size: 11px; color: var(--text-muted); }
+.card-footer .date-cell { gap: 0; }
+.card-footer .date-full { font-size: 11px; color: var(--text-muted); }
+.card-footer .date-rel  { font-size: 10px; color: var(--text-muted); opacity: 0.7; }
 .card-format { font-size: 11px; color: var(--text-muted); }
+
+.card-posted-badge {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #818cf8;
+  background: rgba(91,110,245,0.1);
+  border-radius: 6px;
+  padding: 3px 8px;
+  display: inline-block;
+}
 
 .card-copy-btn {
   background: var(--surface2);
@@ -501,6 +513,91 @@ body {
   text-align: center;
   grid-column: 1/-1;
 }
+
+/* ── View toggle (Grid / List) ───────────────────────────────────────────────── */
+.view-toggle {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.view-toggle-btn {
+  background: var(--surface);
+  border: none;
+  color: var(--text-muted);
+  padding: 5px 10px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.view-toggle-btn.active { background: var(--accent); color: #fff; }
+.view-toggle-btn:hover:not(.active) { background: var(--surface2); color: var(--text); }
+
+/* ── Post List (table-style) ─────────────────────────────────────────────────── */
+.post-list {
+  width: 100%;
+  border-collapse: collapse;
+}
+.post-list th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.post-list th:hover { color: var(--text); }
+.post-list th .sort-icon { margin-left: 4px; opacity: 0.5; }
+.post-list th.sorted .sort-icon { opacity: 1; color: var(--accent); }
+
+.post-list td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  vertical-align: middle;
+}
+.post-list tr { cursor: pointer; transition: background 0.1s; }
+.post-list tr:hover td { background: var(--surface2); }
+
+.post-list .col-id      { width: 48px; color: var(--text-muted); font-size: 12px; }
+.post-list .col-profile { width: 90px; }
+.post-list .col-pillar  { width: 140px; }
+.post-list .col-format  { width: 130px; color: var(--text-muted); }
+.post-list .col-status  { width: 90px; }
+.post-list .col-date    { width: 160px; }
+.post-list .col-preview { }
+
+.post-list .preview-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.status-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 20px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.status-pending  { background: rgba(245,158,11,0.15); color: #f59e0b; }
+.status-approved { background: rgba(34,197,94,0.15);  color: #22c55e; }
+.status-posted   { background: rgba(91,110,245,0.15); color: #818cf8; }
+.status-rejected { background: rgba(239,68,68,0.15);  color: #ef4444; }
+
+.date-cell { display: flex; flex-direction: column; gap: 1px; }
+.date-full { font-size: 12px; color: var(--text); }
+.date-rel  { font-size: 11px; color: var(--text-muted); }
 
 /* ── LinkedIn Quick Links ────────────────────────────────────────────────────── */
 .li-links {

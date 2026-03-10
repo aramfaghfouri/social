@@ -1,9 +1,13 @@
 import { Telegraf, Markup } from 'telegraf';
 import dotenv from 'dotenv';
 import { updateDraftStatus, getDraftByTelegramMessageId } from '../db/index.js';
-import { regenerateDraft } from './contentGenerator.js';
-
 dotenv.config();
+
+// Dynamic import breaks the circular dep: telegram <- contentGenerator <- telegram
+async function regenerateDraft(...args) {
+  const { regenerateDraft: fn } = await import('./contentGenerator.js');
+  return fn(...args);
+}
 
 let bot = null;
 

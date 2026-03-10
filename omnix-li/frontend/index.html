@@ -17,8 +17,11 @@
       </div>
 
       <nav class="nav">
-        <button class="nav-btn active" data-view="drafts">
-          <span>📝</span> Drafts
+        <button class="nav-btn active" data-view="all">
+          <span>🗂️</span> All Posts
+        </button>
+        <button class="nav-btn" data-view="drafts">
+          <span>📝</span> Pending
           <span class="badge" id="pending-badge">0</span>
         </button>
         <button class="nav-btn" data-view="approved">
@@ -62,8 +65,39 @@
       <!-- Toast -->
       <div class="toast" id="toast"></div>
 
-      <!-- ── DRAFTS VIEW ── -->
-      <section class="view active" id="view-drafts">
+      <!-- ── ALL POSTS VIEW ── -->
+      <section class="view active" id="view-all">
+        <div class="view-header">
+          <h1>All Posts</h1>
+          <div class="filters">
+            <select id="all-filter-status">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="posted">Posted</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <select id="all-filter-profile">
+              <option value="">All profiles</option>
+              <option value="personal">Personal</option>
+              <option value="company">Company</option>
+            </select>
+            <select id="all-filter-pillar">
+              <option value="">All pillars</option>
+            </select>
+            <div class="view-toggle">
+              <button class="view-toggle-btn active" id="btn-view-list" title="List view">☰</button>
+              <button class="view-toggle-btn" id="btn-view-grid" title="Grid view">⊞</button>
+            </div>
+          </div>
+        </div>
+        <div id="all-posts-container">
+          <div class="loading">Loading posts...</div>
+        </div>
+      </section>
+
+      <!-- ── PENDING DRAFTS VIEW ── -->
+      <section class="view" id="view-drafts">
         <div class="view-header">
           <h1>Pending Drafts</h1>
           <div class="filters">
