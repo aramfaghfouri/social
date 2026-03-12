@@ -22,16 +22,10 @@ function getScopes(accountLabel) {
   return accountLabel === 'company' ? SCOPES_ORG : SCOPES_PERSONAL;
 }
 
-function getCredentials(accountLabel) {
-  if (accountLabel === 'company') {
-    return {
-      clientId:     process.env.LI_CLIENT_ID_ORG,
-      clientSecret: process.env.LI_PRIMARY_CLIENT_SECRET_ORG,
-    };
-  }
+function getCredentials() {
   return {
-    clientId:     process.env.LI_CLIENT_ID,
-    clientSecret: process.env.LI_PRIMARY_CLIENT_SECRET,
+    clientId:     process.env.LI_CLIENT_ID_ORG || process.env.LI_CLIENT_ID,
+    clientSecret: process.env.LI_PRIMARY_CLIENT_SECRET_ORG || process.env.LI_PRIMARY_CLIENT_SECRET,
   };
 }
 
@@ -49,7 +43,7 @@ export function getAuthUrl(accountLabel) {
   // Clean up after 10 min
   setTimeout(() => pendingStates.delete(state), 10 * 60 * 1000);
 
-  const { clientId } = getCredentials(accountLabel);
+  const { clientId } = getCredentials();
   const params = new URLSearchParams({
     response_type: 'code',
     client_id:     clientId,
@@ -67,7 +61,7 @@ export function resolveState(state) {
 
 // ── Exchange code for tokens ───────────────────────────────────────────────────
 export async function exchangeCode(code, accountLabel = 'aram') {
-  const { clientId, clientSecret } = getCredentials(accountLabel);
+  const { clientId, clientSecret } = getCredentials();
   const params = new URLSearchParams({
     grant_type:    'authorization_code',
     code,
@@ -127,7 +121,7 @@ export async function saveTokens({ accountLabel, personId, personName, accessTok
 async function refreshToken(row) {
   if (!row.refresh_token) throw new Error(`No refresh token for ${row.account_label}`);
 
-  const { clientId, clientSecret } = getCredentials(row.account_label);
+  const { clientId, clientSecret } = getCredentials();
   const params = new URLSearchParams({
     grant_type:    'refresh_token',
     refresh_token: row.refresh_token,
