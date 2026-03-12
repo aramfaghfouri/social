@@ -7,8 +7,17 @@ const router = Router();
 // GET /api/generate/options — return available pillars and formats
 router.get('/options', (req, res) => {
   res.json({
-    pillars: Object.entries(PILLARS).map(([key, p]) => ({ key, label: p.label, description: p.description })),
-    formats: Object.entries(FORMATS).map(([key, f]) => ({ key, label: f.label })),
+    pillars: Object.entries(PILLARS).map(([key, p]) => ({
+      key,
+      label:       p.label,
+      description: p.description,
+      platforms:   p.platforms || ['linkedin'],
+    })),
+    formats: Object.entries(FORMATS).map(([key, f]) => ({
+      key,
+      label:    f.label,
+      platform: f.platform || 'linkedin',
+    })),
   });
 });
 
@@ -29,7 +38,7 @@ router.post('/batch', async (req, res) => {
 // POST /api/generate/single — generate one specific post
 router.post('/single', async (req, res) => {
   try {
-    const { pillarKey, formatKey, profileType, extraContext, newsItemId } = req.body;
+    const { pillarKey, formatKey, profileType, platform = 'linkedin', extraContext, newsItemId } = req.body;
 
     if (!pillarKey || !formatKey || !profileType) {
       return res.status(400).json({ error: 'pillarKey, formatKey, and profileType are required' });
@@ -41,7 +50,7 @@ router.post('/single', async (req, res) => {
 
     setImmediate(async () => {
       try {
-        await generateOnDemand({ pillarKey, formatKey, profileType, extraContext, newsItemId });
+        await generateOnDemand({ pillarKey, formatKey, profileType, platform, extraContext, newsItemId });
       } catch (err) {
         console.error('[generate route] Single gen error:', err.message);
       }

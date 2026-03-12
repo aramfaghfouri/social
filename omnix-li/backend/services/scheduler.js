@@ -1,7 +1,8 @@
 import cron from 'node-cron';
-import { generateDailyBatch } from './contentGenerator.js';
-import { ingestAllFeeds }     from './newsIngestion.js';
-import { processScheduledPosts } from './linkedinPost.js';
+import { generateDailyBatch }          from './contentGenerator.js';
+import { ingestAllFeeds }              from './newsIngestion.js';
+import { processScheduledPosts }       from './linkedinPost.js';
+import { processScheduledTwitterPosts } from './twitterPost.js';
 
 /**
  * Start all scheduled tasks.
@@ -62,8 +63,10 @@ export function startScheduler() {
   // Auto-post scheduled drafts — every minute
   cron.schedule('* * * * *', async () => {
     try {
-      const count = await processScheduledPosts();
-      if (count > 0) console.log(`[scheduler] Auto-posted ${count} scheduled draft(s)`);
+      const liCount = await processScheduledPosts();
+      const twCount = await processScheduledTwitterPosts();
+      const total   = liCount + twCount;
+      if (total > 0) console.log(`[scheduler] Auto-posted ${liCount} LinkedIn, ${twCount} Twitter`);
     } catch (err) {
       console.error('[scheduler] Auto-post check failed:', err.message);
     }

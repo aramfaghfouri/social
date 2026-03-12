@@ -73,6 +73,19 @@ export function initTelegramBot() {
     }
   });
 
+  // Hold an auto-scheduled Twitter draft (pull back to pending, clear schedule)
+  bot.action(/^hold:(\d+)$/, async (ctx) => {
+    const draftId = parseInt(ctx.match[1], 10);
+    await updateDraftStatus(draftId, 'pending', { scheduled_for: null });
+    await ctx.answerCbQuery('⏸ Held — back to Pending');
+    await ctx.editMessageReplyMarkup(
+      Markup.inlineKeyboard([
+        [Markup.button.callback('⏸ ON HOLD — review in web UI', 'noop')],
+      ]).reply_markup
+    );
+    await ctx.reply(`⏸ Draft #${draftId} moved back to Pending. Edit or approve it in the web UI.`);
+  });
+
   bot.action('noop', (ctx) => ctx.answerCbQuery());
 
   // ─── Text messages (used for edits) ──────────────────────────────────────
@@ -156,29 +169,92 @@ export function initTelegramBot() {
   return bot;
 }
 
+const PILLAR_EMOJI = {
+  pain_points:      '🎯',
+  education:        '📚',
+  voice_ai_news:    '🎙️',
+  pcm_psychology:   '🧠',
+  compliance:       '⚖️',
+  product_spotlight:'✨',
+  founder_insights: '💡',
+  social_proof:     '🏆',
+};
+
+const PLATFORM_ICON = { linkedin: '🔗', twitter: '🐦', instagram: '📸' };
+
+function formatScheduledTime(date) {
+  if (!date) return '';
+  const d = new Date(date);
+  return d.toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+/**
+ * Notify about an auto-scheduled Twitter draft.
+ * Shows the scheduled time and a Hold button to cancel auto-posting.
+ */
+export async function notifyAutoScheduled(draft) {
+  if (!bot || !process.env.TELEGRAM_ADMIN_ID) return;
+
+  const emoji       = PILLAR_EMOJI[draft.pillar] || '📝';
+  const platformIcon = PLATFORM_ICON[draft.platform] || '📱';
+  const isThread     = draft.thread_tweets && draft.thread_tweets.length > 1;
+  const preview      = isThread
+    ? draft.thread_tweets.map((t, i) => `${i + 1}/ ${t}`).join('\n\n')
+    : draft.content;
+
+  const header = [
+    `${platformIcon} *Auto-scheduled Tweet — #${draft.id}*`,
+    `${emoji} ${draft.pillar.replace(/_/g, ' ')} · ${isThread ? `Thread (${draft.thread_tweets.length} tweets)` : 'Tweet'}`,
+    `🕐 Posts at: *${formatScheduledTime(draft.scheduled_for)}*`,
+    '─────────────────────',
+    '',
+    preview.slice(0, 3500),
+  ].filter(Boolean).join('\n');
+
+  const keyboard = Markup.inlineKeyboard([
+    [
+      Markup.button.callback('⏸ Hold',        `hold:${draft.id}`),
+      Markup.button.callback('✏️ Edit',        `edit:${draft.id}`),
+      Markup.button.callback('🔄 Regenerate',  `regen:${draft.id}`),
+    ],
+  ]);
+
+  try {
+    const msg = await bot.telegram.sendMessage(
+      process.env.TELEGRAM_ADMIN_ID,
+      header,
+      { ...keyboard, parse_mode: 'Markdown' }
+    );
+    await updateDraftStatus(draft.id, 'approved', { telegram_message_id: msg.message_id });
+  } catch (err) {
+    if (err.description?.includes('parse')) {
+      await bot.telegram.sendMessage(
+        process.env.TELEGRAM_ADMIN_ID,
+        `🐦 Auto-scheduled Tweet #${draft.id} — posts at ${formatScheduledTime(draft.scheduled_for)}. Tap Hold to cancel.`,
+        keyboard
+      );
+    } else {
+      throw err;
+    }
+  }
+}
+
 /**
  * Send a new draft notification to the admin.
  */
 export async function notifyNewDraft(draft) {
   if (!bot || !process.env.TELEGRAM_ADMIN_ID) return;
 
-  const pillarEmoji = {
-    pain_points:      '🎯',
-    education:        '📚',
-    voice_ai_news:    '🎙️',
-    pcm_psychology:   '🧠',
-    compliance:       '⚖️',
-    product_spotlight:'✨',
-    founder_insights: '💡',
-    social_proof:     '🏆',
-  };
-
-  const emoji = pillarEmoji[draft.pillar] || '📝';
-  const profileIcon = draft.profile_type === 'personal' ? '👤' : '🏢';
+  const emoji        = PILLAR_EMOJI[draft.pillar] || '📝';
+  const platformIcon = PLATFORM_ICON[draft.platform] || '📱';
+  const profileIcon  = draft.profile_type === 'personal' ? '👤' : '🏢';
 
   const header = [
     `${emoji} *New Draft Ready — #${draft.id}*`,
-    `${profileIcon} ${draft.profile_type === 'personal' ? 'Personal Profile' : 'Company Page'}`,
+    `${platformIcon} ${draft.platform || 'linkedin'} · ${profileIcon} ${draft.profile_type === 'personal' ? 'Personal' : 'Company'}`,
     `📌 ${draft.pillar.replace(/_/g, ' ')} · ${draft.format.replace(/_/g, ' ')}`,
     draft.news_title ? `📰 Based on: ${draft.news_title}` : '',
     '─────────────────────',

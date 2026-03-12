@@ -749,3 +749,59 @@ body {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── Platform badges ─────────────────────────────────────────────────────────── */
+.card-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.badge-linkedin  { background: #0a66c220; color: #0a66c2; }
+.badge-twitter   { background: #1d9bf020; color: #1d9bf0; }
+.badge-instagram { background: #e1306c20; color: #e1306c; }
+
+/* ── Thread tweet editor ─────────────────────────────────────────────────────── */
+.modal-thread-wrap { margin-bottom: 14px; }
+.thread-tweet-wrap {
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.thread-tweet-label {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+}
+.thread-tweet-textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: none;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.thread-tweet-textarea:focus { outline: none; background: var(--surface2); }
+
+/* ── Instagram note in sidebar ───────────────────────────────────────────────── */
+.ig-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 4px 2px;
+  font-style: italic;
+}
+
+/* ── Platform column in list view ────────────────────────────────────────────── */
+.col-platform { width: 72px; }

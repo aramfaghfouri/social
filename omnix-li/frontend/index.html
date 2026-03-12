@@ -59,7 +59,7 @@
       </div>
 
       <div class="li-connect-panel">
-        <div class="li-links-label">LinkedIn Accounts</div>
+        <div class="li-links-label">🔗 LinkedIn Accounts</div>
         <div id="li-accounts-list">
           <div class="li-account-row" id="li-acc-aram">
             <span class="li-acc-dot disconnected" id="li-dot-aram"></span>
@@ -71,7 +71,27 @@
             <span class="li-acc-name">Aidin</span>
             <button class="li-acc-btn" id="li-btn-aidin">Connect</button>
           </div>
+          <div class="li-account-row" id="li-acc-company">
+            <span class="li-acc-dot disconnected" id="li-dot-company"></span>
+            <span class="li-acc-name">🏢 Company</span>
+            <button class="li-acc-btn" id="li-btn-company">Connect</button>
+          </div>
         </div>
+        <div class="li-links-label" style="margin-top:12px">🐦 Twitter/X Accounts</div>
+        <div id="tw-accounts-list">
+          <div class="li-account-row" id="tw-acc-aram">
+            <span class="li-acc-dot disconnected" id="tw-dot-aram"></span>
+            <span class="li-acc-name">Aram</span>
+            <button class="li-acc-btn" id="tw-btn-aram">Connect</button>
+          </div>
+          <div class="li-account-row" id="tw-acc-aidin">
+            <span class="li-acc-dot disconnected" id="tw-dot-aidin"></span>
+            <span class="li-acc-name">Aidin</span>
+            <button class="li-acc-btn" id="tw-btn-aidin">Connect</button>
+          </div>
+        </div>
+        <div class="li-links-label" style="margin-top:12px">📸 Instagram</div>
+        <div class="ig-note">Caption-only mode — paste in Instagram app</div>
       </div>
     </aside>
 
@@ -101,6 +121,12 @@
             <select id="all-filter-pillar">
               <option value="">All pillars</option>
             </select>
+            <select id="all-filter-platform">
+              <option value="">All platforms</option>
+              <option value="linkedin">🔗 LinkedIn</option>
+              <option value="twitter">🐦 Twitter/X</option>
+              <option value="instagram">📸 Instagram</option>
+            </select>
             <div class="view-toggle">
               <button class="view-toggle-btn active" id="btn-view-list" title="List view">☰</button>
               <button class="view-toggle-btn" id="btn-view-grid" title="Grid view">⊞</button>
@@ -125,9 +151,13 @@
             <select id="filter-pillar">
               <option value="">All pillars</option>
             </select>
+            <div class="view-toggle">
+              <button class="view-toggle-btn active" id="btn-drafts-list" title="List view">☰</button>
+              <button class="view-toggle-btn" id="btn-drafts-grid" title="Grid view">⊞</button>
+            </div>
           </div>
         </div>
-        <div class="card-grid" id="drafts-grid">
+        <div id="drafts-container">
           <div class="loading">Loading drafts...</div>
         </div>
       </section>
@@ -136,8 +166,22 @@
       <section class="view" id="view-approved">
         <div class="view-header">
           <h1>Approved — Ready to Post</h1>
+          <div class="filters">
+            <select id="approved-filter-profile">
+              <option value="">All profiles</option>
+              <option value="personal">Personal</option>
+              <option value="company">Company</option>
+            </select>
+            <select id="approved-filter-pillar">
+              <option value="">All pillars</option>
+            </select>
+            <div class="view-toggle">
+              <button class="view-toggle-btn active" id="btn-approved-list" title="List view">☰</button>
+              <button class="view-toggle-btn" id="btn-approved-grid" title="Grid view">⊞</button>
+            </div>
+          </div>
         </div>
-        <div class="card-grid" id="approved-grid">
+        <div id="approved-container">
           <div class="loading">Loading...</div>
         </div>
       </section>
@@ -146,8 +190,22 @@
       <section class="view" id="view-posted">
         <div class="view-header">
           <h1>Posted</h1>
+          <div class="filters">
+            <select id="posted-filter-profile">
+              <option value="">All profiles</option>
+              <option value="personal">Personal</option>
+              <option value="company">Company</option>
+            </select>
+            <select id="posted-filter-pillar">
+              <option value="">All pillars</option>
+            </select>
+            <div class="view-toggle">
+              <button class="view-toggle-btn active" id="btn-posted-list" title="List view">☰</button>
+              <button class="view-toggle-btn" id="btn-posted-grid" title="Grid view">⊞</button>
+            </div>
+          </div>
         </div>
-        <div class="card-grid" id="posted-grid">
+        <div id="posted-container">
           <div class="loading">Loading...</div>
         </div>
       </section>
@@ -181,6 +239,14 @@
           <h1>Generate Post</h1>
         </div>
         <div class="generate-form card">
+          <div class="form-row">
+            <label>Platform</label>
+            <select id="gen-platform">
+              <option value="linkedin">🔗 LinkedIn</option>
+              <option value="twitter">🐦 Twitter/X</option>
+              <option value="instagram">📸 Instagram</option>
+            </select>
+          </div>
           <div class="form-row">
             <label>Profile</label>
             <select id="gen-profile">
@@ -227,6 +293,12 @@
         <div class="char-count" id="char-count">0 / 3000</div>
       </div>
 
+      <!-- Twitter thread viewer (shown instead of single textarea for threads) -->
+      <div class="modal-thread-wrap" id="modal-thread-wrap" style="display:none">
+        <label class="modal-label">Thread Tweets</label>
+        <div id="modal-thread-container"></div>
+      </div>
+
       <div class="modal-notes-wrap">
         <label class="modal-label">Editor Notes <span class="optional">(for AI regeneration)</span></label>
         <textarea class="modal-notes" id="modal-notes" rows="2" placeholder="Notes for Claude to improve the post..."></textarea>
@@ -240,9 +312,10 @@
       </div>
 
       <div class="modal-post-section" id="modal-post-section" style="display:none">
-        <div class="modal-post-divider">Post to LinkedIn</div>
+        <div class="modal-post-divider" id="modal-post-divider">Post to LinkedIn</div>
         <div class="modal-post-actions">
-          <button class="btn-post-now" id="btn-post-now">🚀 Post Now</button>
+          <button class="btn-post-now"    id="btn-post-now">🚀 Post Now</button>
+          <button class="btn-copy-ig"     id="btn-copy-ig" style="display:none">📋 Copy Caption</button>
           <div class="schedule-wrap">
             <input type="datetime-local" id="schedule-datetime" class="schedule-input" />
             <button class="btn-schedule" id="btn-schedule">🗓 Schedule</button>
@@ -253,7 +326,7 @@
       </div>
 
       <div class="copy-hint" id="copy-hint">
-        ✅ Copied! Open LinkedIn and paste to schedule.
+        ✅ Copied! Open the app and paste.
       </div>
     </div>
   </div>

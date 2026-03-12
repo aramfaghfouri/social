@@ -154,9 +154,9 @@ export async function generatePost({
     '- Do not use markdown formatting (no **, no ##). LinkedIn renders plain text.',
     '- NEVER use em dashes (— or –). Use a comma, period, or rewrite the sentence instead.',
     '',
-    'EMOJI RULES:',
-    '- Use emojis intentionally and sparingly — 3 to 6 per post maximum.',
-    '- Place one strong emoji at the very start of the first line to stop the scroll.',
+    'EMOJI RULES (MANDATORY):',
+    '- The post MUST start with an emoji on the very first character of line 1. No exceptions.',
+    '- Use 3 to 6 emojis total across the post.',
     '- Use emojis to open bullet points or list items, not mid-sentence.',
     '- Choose emojis that are semantically accurate to the point being made.',
     '- Never stack multiple emojis together (no 🔥💥👇).',
@@ -170,16 +170,17 @@ export async function generatePost({
       Product spotlight:       ✨ 🛠️ 📱 💻 🎯
       Founder insight:         💡 📐 🔭 🧩 📈
       Social proof / results:  🏆 📈 ✅ 💪 🎉`,
-  ].filter(Boolean).join('\n');
+  ].filter(s => s !== null && s !== undefined).join('\n');
 
   const user = [
     `Generate a LinkedIn post for the "${pillarLabel}" content pillar.`,
+    'IMPORTANT: The post MUST begin with a single relevant emoji on the very first character.',
     newsSection,
     extraContext ? `DIRECTION / SEED IDEA: ${extraContext}` : '',
     '',
     'POST FORMAT INSTRUCTIONS:',
     formatInstructions,
-  ].filter(Boolean).join('\n');
+  ].filter(s => s !== null && s !== undefined).join('\n');
 
   return complete(system, user, { maxTokens: 800 });
 }
@@ -193,6 +194,171 @@ export async function regeneratePost(originalPost, editorNotes, context) {
   const user = `ORIGINAL POST:\n${originalPost}\n\nEDITOR NOTES:\n${editorNotes}\n\nRewrite the post incorporating the feedback. Output only the improved post text.`;
 
   return complete(system, user, { maxTokens: 800 });
+}
+
+/**
+ * Generate a standalone tweet (≤280 chars).
+ */
+export async function generateTweet({
+  pillarLabel,
+  pillarDesc,
+  profileType,
+  newsTitle,
+  newsUrl,
+  founderBio,
+  audienceContext,
+  extraContext,
+}) {
+  const newsSection = newsTitle
+    ? `\nNEWS TO REFERENCE: ${newsTitle}${newsUrl ? ` (${newsUrl})` : ''}\n`
+    : '';
+
+  const system = [
+    founderBio,
+    '',
+    audienceContext,
+    '',
+    `PILLAR: ${pillarLabel}`,
+    `PILLAR FOCUS: ${pillarDesc}`,
+    '',
+    'PLATFORM: Twitter/X',
+    'RULES:',
+    '- Single tweet. Strict 280 character limit including hashtags and spaces.',
+    '- One sharp, specific insight or hot take. No bullet points, no numbered lists.',
+    '- First 30 characters must hook — Twitter truncates preview cards there.',
+    '- End with 1-2 niche hashtags only. No generic hashtags like #AI or #business.',
+    '- 0 or 1 emoji maximum. If using one, place it at the very start. Never stack emojis.',
+    '- Opinionated, direct voice. State a clear position. Avoid hedging language.',
+    '- Close with a sharp question, hot take, or "change my mind" framing to drive replies.',
+    '- NEVER use em dashes (— or –). NEVER use markdown formatting.',
+    '- Output only the tweet text. No labels, no quotes, no explanation.',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  const user = [
+    `Write a single tweet for the "${pillarLabel}" pillar.`,
+    newsSection,
+    extraContext ? `SEED IDEA: ${extraContext}` : '',
+    'Output only the tweet text. Must be 280 characters or fewer.',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  return complete(system, user, { maxTokens: 150 });
+}
+
+/**
+ * Generate a Twitter thread (4-6 tweets).
+ * Returns an array of tweet strings; tweet[0] is the hook.
+ */
+export async function generateTwitterThread({
+  pillarLabel,
+  pillarDesc,
+  profileType,
+  newsTitle,
+  newsUrl,
+  founderBio,
+  audienceContext,
+  extraContext,
+}) {
+  const newsSection = newsTitle
+    ? `\nNEWS TO REFERENCE: ${newsTitle}${newsUrl ? ` (${newsUrl})` : ''}\n`
+    : '';
+
+  const system = [
+    founderBio,
+    '',
+    audienceContext,
+    '',
+    `PILLAR: ${pillarLabel}`,
+    `PILLAR FOCUS: ${pillarDesc}`,
+    '',
+    'PLATFORM: Twitter/X Thread',
+    'RULES:',
+    '- Write a Twitter thread of 4-6 tweets.',
+    '- Output as a JSON array of strings ONLY: ["tweet1", "tweet2", ...]',
+    '- Each tweet must be self-contained and 260 characters or fewer.',
+    '- Tweet 1 (hook): bold claim or surprising insight that stands alone. End with "(thread)" or "🧵".',
+    '- Tweets 2 through N-1: each one insight, fact, or step. Start each with its number (e.g. "2/").',
+    '- Final tweet: actionable takeaway + 1-2 niche hashtags + brief follow/RT CTA.',
+    '- No em dashes. No markdown. No bullet points inside a tweet.',
+    '- Consistent voice throughout — reads like one person thinking out loud.',
+    '- Output ONLY the JSON array. No preamble, no explanation, no code fences.',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  const user = [
+    `Write a Twitter thread for the "${pillarLabel}" pillar.`,
+    newsSection,
+    extraContext ? `SEED IDEA: ${extraContext}` : '',
+    'Output ONLY a valid JSON array of tweet strings. Each tweet ≤ 260 characters.',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  const raw = await complete(system, user, { maxTokens: 800 });
+
+  try {
+    const tweets = JSON.parse(raw);
+    if (!Array.isArray(tweets) || tweets.length < 3) throw new Error('Invalid thread format');
+    return tweets.map(t => sanitize(String(t)));
+  } catch {
+    // Retry once with stricter instruction
+    const retry = await complete(
+      system + '\n\nCRITICAL: Output ONLY a valid JSON array of strings. Absolutely no other text.',
+      user,
+      { maxTokens: 800 }
+    );
+    const tweets = JSON.parse(retry);
+    return tweets.map(t => sanitize(String(t)));
+  }
+}
+
+/**
+ * Generate an Instagram caption with hashtag block.
+ */
+export async function generateInstagramCaption({
+  pillarLabel,
+  pillarDesc,
+  profileType,
+  newsTitle,
+  founderBio,
+  audienceContext,
+  extraContext,
+}) {
+  const newsSection = newsTitle
+    ? `\nNEWS TO REFERENCE: ${newsTitle}\n`
+    : '';
+
+  const system = [
+    founderBio,
+    '',
+    audienceContext,
+    '',
+    `PILLAR: ${pillarLabel}`,
+    `PILLAR FOCUS: ${pillarDesc}`,
+    '',
+    'PLATFORM: Instagram',
+    'RULES:',
+    '- Write an Instagram caption — NOT a LinkedIn post, NOT a tweet.',
+    '- Structure: hook line → blank line → body paragraphs → CTA line → blank line → hashtag block.',
+    '- First line (≤ 125 characters): the hook. This is all that shows before "more". Make it stop the scroll.',
+    '- Use a blank line between every 1-2 sentences. Instagram is read on mobile in portrait.',
+    '- Tone: personal, story-driven, relatable. You are a person, not a brand voice.',
+    '- End the body with a direct question to the audience to drive comments.',
+    '- Add "Link in bio for more." as its own line, then a blank line, then the hashtag block.',
+    '- Hashtag block: 20-25 hashtags separated by spaces.',
+    '  Mix: 5 broad (#lifeinsurance #financialadvisor #financialplanning)',
+    '       8 niche (#IUL #indexeduniversallife #insurancesales #insuranceagent)',
+    '       5 community (#independentagent #wfg #primerica #mlminsurance)',
+    '       4 interest (#wealthbuilding #taxfreeretirement #financialfreedom #retirementplanning)',
+    '- 3-8 emojis total, used as sentence breaks or paragraph openers — never stacked.',
+    '- Do NOT start line 1 with an emoji.',
+    '- NEVER use em dashes (— or –). NEVER use markdown formatting.',
+    '- Output only the caption text. No labels.',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  const user = [
+    `Write an Instagram caption for the "${pillarLabel}" pillar.`,
+    newsSection,
+    extraContext ? `SEED IDEA: ${extraContext}` : '',
+  ].filter(s => s !== null && s !== undefined).join('\n');
+
+  return complete(system, user, { maxTokens: 600 });
 }
 
 /**

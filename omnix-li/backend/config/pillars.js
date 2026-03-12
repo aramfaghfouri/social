@@ -12,7 +12,7 @@ const FOUNDER1 = process.env.FOUNDER_1_NAME || 'Aram Faghfouri';
 const FOUNDER2 = process.env.FOUNDER_2_NAME || 'Aidin Faghfouri';
 
 export const FOUNDER_BIO = `
-You are writing LinkedIn posts for ${FOUNDER1}, co-founder of ${COMPANY} (makers of ${PRODUCT}).
+You are writing social media posts for ${FOUNDER1}, co-founder of ${COMPANY} (makers of ${PRODUCT}).
 ${FOUNDER1} and his co-founder ${FOUNDER2} are technologists with deep expertise in Data Science,
 ML, and AI — with multiple shipped products between them. They built ${PRODUCT}, an AI co-pilot
 for life insurance and IUL agents, after studying why agents lose deals. ${FOUNDER1} writes with
@@ -39,6 +39,7 @@ export const PILLARS = {
       'The one metric that predicts whether an agent will close — and almost nobody tracks it',
       'Talking too much is costing you deals. Here is the data.',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   education: {
@@ -49,6 +50,7 @@ export const PILLARS = {
       '3 tax-reduction strategies hiding in plain sight for high-income earners',
       'Why the illustration is not the product — and clients need to hear this',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   voice_ai_news: {
@@ -58,6 +60,7 @@ export const PILLARS = {
       'ElevenLabs just raised $500M. Here is what that means for how sales will change.',
       'Real-time transcription accuracy just crossed 96%. The implications for insurance sales are bigger than you think.',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   pcm_psychology: {
@@ -68,6 +71,7 @@ export const PILLARS = {
       'Why the same script fails with two different clients — a lesson in PCM',
       'Reading your client in the first 90 seconds',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   compliance: {
@@ -77,6 +81,7 @@ export const PILLARS = {
       '5 phrases insurance agents say that regulators flag immediately',
       'The FTC is watching AI in insurance sales. Here is what that means for you.',
     ],
+    platforms: ['linkedin', 'twitter'],
   },
 
   product_spotlight: {
@@ -86,6 +91,7 @@ export const PILLARS = {
       'We built a nudge card system that triggers when a client says something that opens a door. Here is how it works.',
       'Real-time compliance checking during a call. Why this matters more than post-call review.',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   founder_insights: {
@@ -95,6 +101,7 @@ export const PILLARS = {
       'I analyzed thousands of sales calls. The most successful agents share one counter-intuitive habit.',
       'What sentiment analysis of 10,000 insurance calls taught me about objections',
     ],
+    platforms: ['linkedin', 'twitter', 'instagram'],
   },
 
   social_proof: {
@@ -103,6 +110,7 @@ export const PILLARS = {
     examples: [
       'One of our beta agents reduced her talk-time ratio from 78% to 52% in three weeks. What changed.',
     ],
+    platforms: ['linkedin', 'instagram'],
   },
 
 };
@@ -216,19 +224,46 @@ Write a LinkedIn myth-busting post:
     `.trim(),
   },
 
+  // ── Twitter formats ──────────────────────────────────────────────────────────
+
+  tw_tweet: {
+    label: 'Tweet',
+    platform: 'twitter',
+    instructions: null, // handled by generateTweet() in claude.js
+  },
+
+  tw_thread: {
+    label: 'Thread',
+    platform: 'twitter',
+    instructions: null, // handled by generateTwitterThread() in claude.js
+  },
+
+  // ── Instagram formats ────────────────────────────────────────────────────────
+
+  ig_caption: {
+    label: 'IG Caption',
+    platform: 'instagram',
+    instructions: null, // handled by generateInstagramCaption() in claude.js
+  },
+
 };
 
-// Default daily schedule: profile → pillar → format
+// Default daily schedule: profile → pillar → format → platform
 // System picks from this roster when generating the morning batch
 export const DAILY_SCHEDULE = [
-  // Personal profile posts (2-3/day)
-  { profile_type: 'personal', time_slot: 'morning',   pillar: 'pain_points',    format: 'hook_story' },
-  { profile_type: 'personal', time_slot: 'midday',    pillar: 'voice_ai_news',  format: 'news_commentary' },
-  { profile_type: 'personal', time_slot: 'evening',   pillar: 'education',      format: 'tips_list' },
+  // ── LinkedIn (3 personal + 2 company) ───────────────────────────────────────
+  { platform: 'linkedin', profile_type: 'personal', time_slot: 'morning',   pillar: 'pain_points',       format: 'hook_story'      },
+  { platform: 'linkedin', profile_type: 'personal', time_slot: 'midday',    pillar: 'voice_ai_news',     format: 'news_commentary'  },
+  { platform: 'linkedin', profile_type: 'personal', time_slot: 'evening',   pillar: 'education',         format: 'tips_list'       },
+  { platform: 'linkedin', profile_type: 'company',  time_slot: 'morning',   pillar: 'product_spotlight', format: 'hook_story'      },
+  { platform: 'linkedin', profile_type: 'company',  time_slot: 'afternoon', pillar: 'founder_insights',  format: 'hook_story'      },
 
-  // Company page posts (1-2/day)
-  { profile_type: 'company',  time_slot: 'morning',   pillar: 'product_spotlight', format: 'hook_story' },
-  { profile_type: 'company',  time_slot: 'afternoon', pillar: 'founder_insights',  format: 'hook_story' },
+  // ── Twitter (2/day — post_hour drives auto-scheduling) ──────────────────────
+  { platform: 'twitter',   profile_type: 'personal', time_slot: 'morning',   post_hour: 9,  pillar: 'pain_points',   format: 'tw_tweet'  },
+  { platform: 'twitter',   profile_type: 'personal', time_slot: 'midday',    post_hour: 12, pillar: 'voice_ai_news', format: 'tw_thread' },
+
+  // ── Instagram (1/day) ────────────────────────────────────────────────────────
+  { platform: 'instagram', profile_type: 'personal', time_slot: 'afternoon', pillar: 'founder_insights', format: 'ig_caption' },
 ];
 
 // Pillar rotation for variety — cycles through these for personal profile

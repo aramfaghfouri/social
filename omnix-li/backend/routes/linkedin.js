@@ -47,14 +47,19 @@ router.get('/callback', async (req, res) => {
 
   try {
     // Exchange code for tokens
-    const tokens = await exchangeCode(code);
+    const tokens = await exchangeCode(code, accountLabel);
 
-    // Fetch member profile to get person ID and name
-    const profile = await getMemberProfile(tokens.access_token);
-    const personId   = profile.sub;
-    const personName = profile.name || `${profile.given_name || ''} ${profile.family_name || ''}`.trim();
+    // For company account, token has no openid/profile scope — skip profile fetch
+    let personId   = null;
+    let personName = accountLabel === 'company' ? 'Company Page' : null;
+    if (accountLabel !== 'company') {
+      const profile = await getMemberProfile(tokens.access_token);
+      personId   = profile.sub;
+      personName = profile.name || `${profile.given_name || ''} ${profile.family_name || ''}`.trim();
+    }
 
     // Persist
+    console.log(`[linkedin] Saving token for "${accountLabel}" expires_in=${tokens.expires_in} has_refresh=${!!tokens.refresh_token}`);
     await saveTokens({
       accountLabel,
       personId,
@@ -64,6 +69,7 @@ router.get('/callback', async (req, res) => {
       expiresIn:         tokens.expires_in,
       refreshExpiresIn:  tokens.refresh_token_expires_in,
     });
+    console.log(`[linkedin] Token saved for "${accountLabel}"`);
 
     res.send(`
       <html><body style="font-family:sans-serif;padding:40px;background:#0f1117;color:#e2e4f0">
@@ -96,11 +102,13 @@ router.delete('/disconnect/:account', async (req, res) => {
 
 // ── POST /api/linkedin/post/:draftId — post a draft immediately ────────────────
 router.post('/post/:draftId', async (req, res) => {
+  console.log('[linkedin] POST /post/:draftId', req.params.draftId);
   try {
     const result = await postDraftToLinkedIn(+req.params.draftId);
     res.json({ success: true, ...result });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[linkedin] Post error:', err);
+    res.status(500).json({ error: err.message || String(err) });
   }
 });
 

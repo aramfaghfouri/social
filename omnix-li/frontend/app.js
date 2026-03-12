@@ -3,11 +3,23 @@
 const API = '';
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let currentDraftId   = null;
-let currentDraftStatus = null;
-let options          = { pillars: [], formats: [] };
-let allPostsViewMode = 'list';   // 'list' | 'grid'
-let allPostsSort     = { col: 'created_at', dir: 'desc' };
+let currentDraftId       = null;
+let currentDraftStatus   = null;
+let currentDraftPlatform = 'linkedin';
+let currentThreadTweets  = null; // array of tweet strings for thread drafts
+let currentCharLimit     = 3000;
+let options              = { pillars: [], formats: [] };
+
+const PLATFORM_LABELS = { linkedin: '🔗 LinkedIn', twitter: '🐦 Twitter/X', instagram: '📸 Instagram' };
+const CHAR_LIMITS     = { linkedin: 3000, twitter: 280, instagram: 2200 };
+
+// Per-view sort + mode state
+const viewStates = {
+  all:      { mode: 'list', sort: { col: 'created_at', dir: 'desc' } },
+  drafts:   { mode: 'list', sort: { col: 'created_at', dir: 'desc' } },
+  approved: { mode: 'list', sort: { col: 'created_at', dir: 'desc' } },
+  posted:   { mode: 'list', sort: { col: 'posted_at',  dir: 'desc' } },
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 async function api(path, method = 'GET', body = null) {
@@ -61,6 +73,12 @@ function escapeHtml(str = '') {
   return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+function platformBadge(platform) {
+  const map = { linkedin: '🔗 LI', twitter: '🐦 X', instagram: '📸 IG' };
+  const cls = { linkedin: 'badge-linkedin', twitter: 'badge-twitter', instagram: 'badge-instagram' };
+  return `<span class="card-platform-badge ${cls[platform] || ''}">${map[platform] || platform}</span>`;
+}
+
 // ── Views ─────────────────────────────────────────────────────────────────────
 function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -89,97 +107,39 @@ async function loadStats() {
   } catch {}
 }
 
-// ── All Posts List View ───────────────────────────────────────────────────────
-async function loadAllPosts() {
-  const container = document.getElementById('all-posts-container');
-  container.innerHTML = '<div class="loading">Loading posts...</div>';
-
-  const status  = document.getElementById('all-filter-status').value;
-  const profile = document.getElementById('all-filter-profile').value;
-  const pillar  = document.getElementById('all-filter-pillar').value;
-
-  try {
-    let url = '/api/drafts?limit=200';
-    if (status)  url += `&status=${status}`;
-    if (profile) url += `&profile_type=${profile}`;
-    const drafts = await api(url);
-
-    const filtered = pillar ? drafts.filter(d => d.pillar === pillar) : drafts;
-
-    // Sort
-    filtered.sort((a, b) => {
-      let av = a[allPostsSort.col] || '';
-      let bv = b[allPostsSort.col] || '';
-      if (allPostsSort.col === 'created_at' || allPostsSort.col === 'posted_at') {
-        av = new Date(av || 0); bv = new Date(bv || 0);
-      }
-      if (av < bv) return allPostsSort.dir === 'asc' ? -1 : 1;
-      if (av > bv) return allPostsSort.dir === 'asc' ? 1 : -1;
-      return 0;
-    });
-
-    if (!filtered.length) {
-      container.innerHTML = '<div class="empty-state">No posts found.</div>';
-      return;
-    }
-
-    container.innerHTML = '';
-    if (allPostsViewMode === 'list') {
-      container.appendChild(buildListView(filtered));
-    } else {
-      const grid = document.createElement('div');
-      grid.className = 'card-grid';
-      filtered.forEach(d => grid.appendChild(buildDraftCard(d, d.status === 'approved')));
-      container.appendChild(grid);
-    }
-  } catch (err) {
-    container.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
-  }
-}
-
-function buildListView(drafts) {
+// ── Shared list builder ───────────────────────────────────────────────────────
+function buildListView(drafts, sortState, onSort) {
   const cols = [
-    { key: 'id',         label: '#',        sortable: true  },
-    { key: 'profile_type', label: 'Profile', sortable: true  },
-    { key: 'pillar',     label: 'Pillar',   sortable: true  },
-    { key: 'format',     label: 'Format',   sortable: false },
-    { key: 'status',     label: 'Status',   sortable: true  },
-    { key: 'created_at', label: 'Created',  sortable: true  },
-    { key: 'posted_at',  label: 'Posted',   sortable: true  },
-    { key: 'content',    label: 'Preview',  sortable: false },
+    { key: 'id',           label: '#',        sortable: true  },
+    { key: 'platform',     label: 'Platform', sortable: true  },
+    { key: 'profile_type', label: 'Profile',  sortable: true  },
+    { key: 'pillar',       label: 'Pillar',   sortable: true  },
+    { key: 'format',       label: 'Format',   sortable: false },
+    { key: 'status',       label: 'Status',   sortable: true  },
+    { key: 'created_at',   label: 'Created',  sortable: true  },
+    { key: 'posted_at',    label: 'Posted',   sortable: true  },
+    { key: 'content',      label: 'Preview',  sortable: false },
   ];
 
   const table = document.createElement('table');
   table.className = 'post-list';
 
-  // Header
   const thead = document.createElement('thead');
   const hr = document.createElement('tr');
   cols.forEach(col => {
     const th = document.createElement('th');
     th.className = `col-${col.key.replace('_','-')}`;
-    const isSorted = allPostsSort.col === col.key;
+    const isSorted = sortState.col === col.key;
     th.innerHTML = col.label + (col.sortable
-      ? `<span class="sort-icon">${isSorted ? (allPostsSort.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>`
+      ? `<span class="sort-icon">${isSorted ? (sortState.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>`
       : '');
     if (isSorted) th.classList.add('sorted');
-    if (col.sortable) {
-      th.addEventListener('click', () => {
-        if (allPostsSort.col === col.key) {
-          allPostsSort.dir = allPostsSort.dir === 'asc' ? 'desc' : 'asc';
-        } else {
-          allPostsSort.col = col.key;
-          allPostsSort.dir = 'desc';
-        }
-        loadAllPosts();
-      });
-    }
+    if (col.sortable) th.addEventListener('click', () => onSort(col.key));
     hr.appendChild(th);
   });
   thead.appendChild(hr);
   table.appendChild(thead);
 
-  // Body
   const tbody = document.createElement('tbody');
   drafts.forEach(d => {
     const tr = document.createElement('tr');
@@ -190,6 +150,7 @@ function buildListView(drafts) {
 
     tr.innerHTML = `
       <td class="col-id">#${d.id}</td>
+      <td class="col-platform">${platformBadge(d.platform)}</td>
       <td class="col-profile"><span class="card-profile-badge ${profileClass}">${profileLabel}</span></td>
       <td class="col-pillar">${escapeHtml(pillarLabel(d.pillar))}</td>
       <td class="col-format">${escapeHtml(formatLabel(d.format))}</td>
@@ -215,7 +176,7 @@ function buildListView(drafts) {
   return table;
 }
 
-// ── Draft Card (grid view) ─────────────────────────────────────────────────────
+// ── Draft Card (grid view) ────────────────────────────────────────────────────
 function buildDraftCard(d, showCopy = false) {
   const profileClass = d.profile_type === 'personal' ? 'badge-personal' : 'badge-company';
   const profileLabel = d.profile_type === 'personal' ? '👤 Personal' : '🏢 Company';
@@ -225,6 +186,7 @@ function buildDraftCard(d, showCopy = false) {
   card.dataset.id = d.id;
   card.innerHTML = `
     <div class="card-header">
+      ${platformBadge(d.platform)}
       <span class="card-profile-badge ${profileClass}">${profileLabel}</span>
       <span class="card-pillar">${pillarLabel(d.pillar)}</span>
       <span class="card-id">#${d.id}</span>
@@ -239,6 +201,7 @@ function buildDraftCard(d, showCopy = false) {
       ${showCopy ? `<button class="card-copy-btn" data-copy="${d.id}">📋 Copy</button>` : ''}
     </div>
     ${d.posted_at ? `<div class="card-posted-badge">📤 Posted ${formatDate(d.posted_at)}</div>` : ''}
+    <div style="margin-top:6px"><span class="status-pill status-${d.status}">${d.status}</span></div>
   `;
 
   card.addEventListener('click', (e) => {
@@ -253,58 +216,146 @@ function buildDraftCard(d, showCopy = false) {
   return card;
 }
 
-// ── Load Pending / Approved / Posted ─────────────────────────────────────────
-async function loadDrafts() {
-  const grid = document.getElementById('drafts-grid');
-  grid.innerHTML = '<div class="loading">Loading drafts...</div>';
-  const profile = document.getElementById('filter-profile').value;
-  const pillar  = document.getElementById('filter-pillar').value;
+// ── Generic status view loader ────────────────────────────────────────────────
+async function loadStatusView(viewName, status, { containerId, filterProfileId, filterPillarId }) {
+  const state = viewStates[viewName];
+  const container = document.getElementById(containerId);
+  container.innerHTML = '<div class="loading">Loading...</div>';
+
+  const profile = filterProfileId ? document.getElementById(filterProfileId)?.value : '';
+  const pillar  = filterPillarId  ? document.getElementById(filterPillarId)?.value  : '';
+
   try {
-    let url = '/api/drafts?status=pending';
+    let url = `/api/drafts?limit=200&status=${status}`;
     if (profile) url += `&profile_type=${profile}`;
     const drafts = await api(url);
     const filtered = pillar ? drafts.filter(d => d.pillar === pillar) : drafts;
-    grid.innerHTML = '';
+
+    filtered.sort((a, b) => {
+      let av = a[state.sort.col] || '';
+      let bv = b[state.sort.col] || '';
+      if (['created_at','posted_at','approved_at'].includes(state.sort.col)) {
+        av = new Date(av || 0); bv = new Date(bv || 0);
+      }
+      if (av < bv) return state.sort.dir === 'asc' ? -1 : 1;
+      if (av > bv) return state.sort.dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    container.innerHTML = '';
     if (!filtered.length) {
-      grid.innerHTML = '<div class="empty-state">No pending drafts. Generate a batch to get started.</div>';
+      container.innerHTML = '<div class="empty-state">No posts found.</div>';
       return;
     }
-    filtered.forEach(d => grid.appendChild(buildDraftCard(d)));
+
+    if (state.mode === 'list') {
+      container.appendChild(buildListView(filtered, state.sort, (col) => {
+        if (state.sort.col === col) state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+        else { state.sort.col = col; state.sort.dir = 'desc'; }
+        loadStatusView(viewName, status, { containerId, filterProfileId, filterPillarId });
+      }));
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'card-grid';
+      filtered.forEach(d => grid.appendChild(buildDraftCard(d, status === 'approved')));
+      container.appendChild(grid);
+    }
   } catch (err) {
-    grid.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+    container.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
   }
 }
 
-async function loadApproved() {
-  const grid = document.getElementById('approved-grid');
-  grid.innerHTML = '<div class="loading">Loading...</div>';
+// ── View toggle helper ────────────────────────────────────────────────────────
+function setupToggle(viewName, listBtnId, gridBtnId, reload) {
+  document.getElementById(listBtnId).addEventListener('click', () => {
+    viewStates[viewName].mode = 'list';
+    document.getElementById(listBtnId).classList.add('active');
+    document.getElementById(gridBtnId).classList.remove('active');
+    reload();
+  });
+  document.getElementById(gridBtnId).addEventListener('click', () => {
+    viewStates[viewName].mode = 'grid';
+    document.getElementById(gridBtnId).classList.add('active');
+    document.getElementById(listBtnId).classList.remove('active');
+    reload();
+  });
+}
+
+// ── View loaders ──────────────────────────────────────────────────────────────
+async function loadAllPosts() {
+  const state = viewStates.all;
+  const container = document.getElementById('all-posts-container');
+  container.innerHTML = '<div class="loading">Loading posts...</div>';
+
+  const status   = document.getElementById('all-filter-status').value;
+  const profile  = document.getElementById('all-filter-profile').value;
+  const pillar   = document.getElementById('all-filter-pillar').value;
+  const platform = document.getElementById('all-filter-platform').value;
+
   try {
-    const drafts = await api('/api/drafts?status=approved');
-    grid.innerHTML = '';
-    if (!drafts.length) {
-      grid.innerHTML = '<div class="empty-state">No approved posts yet.</div>';
+    let url = '/api/drafts?limit=200';
+    if (status)   url += `&status=${status}`;
+    if (profile)  url += `&profile_type=${profile}`;
+    if (platform) url += `&platform=${platform}`;
+    const drafts = await api(url);
+    const filtered = pillar ? drafts.filter(d => d.pillar === pillar) : drafts;
+
+    filtered.sort((a, b) => {
+      let av = a[state.sort.col] || '';
+      let bv = b[state.sort.col] || '';
+      if (['created_at','posted_at'].includes(state.sort.col)) {
+        av = new Date(av || 0); bv = new Date(bv || 0);
+      }
+      if (av < bv) return state.sort.dir === 'asc' ? -1 : 1;
+      if (av > bv) return state.sort.dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    container.innerHTML = '';
+    if (!filtered.length) {
+      container.innerHTML = '<div class="empty-state">No posts found.</div>';
       return;
     }
-    drafts.forEach(d => grid.appendChild(buildDraftCard(d, true)));
+
+    if (state.mode === 'list') {
+      container.appendChild(buildListView(filtered, state.sort, (col) => {
+        if (state.sort.col === col) state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+        else { state.sort.col = col; state.sort.dir = 'desc'; }
+        loadAllPosts();
+      }));
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'card-grid';
+      filtered.forEach(d => grid.appendChild(buildDraftCard(d, d.status === 'approved')));
+      container.appendChild(grid);
+    }
   } catch (err) {
-    grid.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+    container.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
   }
 }
 
-async function loadPosted() {
-  const grid = document.getElementById('posted-grid');
-  grid.innerHTML = '<div class="loading">Loading...</div>';
-  try {
-    const drafts = await api('/api/drafts?status=posted');
-    grid.innerHTML = '';
-    if (!drafts.length) {
-      grid.innerHTML = '<div class="empty-state">No posts marked as posted yet.</div>';
-      return;
-    }
-    drafts.forEach(d => grid.appendChild(buildDraftCard(d)));
-  } catch (err) {
-    grid.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
-  }
+function loadDrafts() {
+  loadStatusView('drafts', 'pending', {
+    containerId:     'drafts-container',
+    filterProfileId: 'filter-profile',
+    filterPillarId:  'filter-pillar',
+  });
+}
+
+function loadApproved() {
+  loadStatusView('approved', 'approved', {
+    containerId:     'approved-container',
+    filterProfileId: 'approved-filter-profile',
+    filterPillarId:  'approved-filter-pillar',
+  });
+}
+
+function loadPosted() {
+  loadStatusView('posted', 'posted', {
+    containerId:     'posted-container',
+    filterProfileId: 'posted-filter-profile',
+    filterPillarId:  'posted-filter-pillar',
+  });
 }
 
 // ── Load News ─────────────────────────────────────────────────────────────────
@@ -360,11 +411,15 @@ async function loadNews() {
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
 function openDraftModal(d) {
-  currentDraftId     = d.id;
-  currentDraftStatus = d.status;
+  currentDraftId       = d.id;
+  currentDraftStatus   = d.status;
+  currentDraftPlatform = d.platform || 'linkedin';
+  currentThreadTweets  = d.thread_tweets ? [...d.thread_tweets] : null;
+  currentCharLimit     = CHAR_LIMITS[currentDraftPlatform] || 3000;
 
   const profileClass = d.profile_type === 'personal' ? 'badge-personal' : 'badge-company';
   document.getElementById('modal-meta').innerHTML = `
+    ${platformBadge(d.platform)}
     <span class="card-profile-badge ${profileClass}">${d.profile_type === 'personal' ? '👤 Personal' : '🏢 Company'}</span>
     <span class="card-pillar">${pillarLabel(d.pillar)}</span>
     <span>·</span>
@@ -379,9 +434,22 @@ function openDraftModal(d) {
     ${d.news_title ? `<br/><span style="font-size:12px">📰 <a href="${d.news_url}" target="_blank" style="color:var(--accent)">${escapeHtml(d.news_title)}</a></span>` : ''}
   `;
 
-  const textarea = document.getElementById('modal-content');
-  textarea.value = d.content;
-  updateCharCount();
+  // Show thread viewer or single textarea
+  const isThread = currentDraftPlatform === 'twitter' && currentThreadTweets && currentThreadTweets.length > 1;
+  const textarea  = document.getElementById('modal-content');
+  const threadWrap = document.getElementById('modal-thread-wrap');
+  const contentWrap = textarea.closest('.modal-content-wrap');
+
+  if (isThread) {
+    contentWrap.style.display = 'none';
+    threadWrap.style.display  = '';
+    renderThreadEditor(currentThreadTweets);
+  } else {
+    contentWrap.style.display = '';
+    threadWrap.style.display  = 'none';
+    textarea.value = d.content;
+    updateCharCount();
+  }
 
   document.getElementById('modal-notes').value = '';
   document.getElementById('copy-hint').classList.remove('visible');
@@ -389,50 +457,91 @@ function openDraftModal(d) {
   const isPosted   = d.status === 'posted';
   const isApproved = d.status === 'approved';
 
-  document.getElementById('btn-approve').style.display  = isPosted ? 'none' : '';
-  document.getElementById('btn-reject').style.display   = isPosted ? 'none' : '';
-  document.getElementById('btn-regen').style.display    = isPosted ? 'none' : '';
+  document.getElementById('btn-approve').style.display = isPosted ? 'none' : '';
+  document.getElementById('btn-reject').style.display  = isPosted ? 'none' : '';
+  document.getElementById('btn-regen').style.display   = isPosted ? 'none' : '';
 
-  // LinkedIn post section — show only for approved or posted drafts
   const postSection = document.getElementById('modal-post-section');
   postSection.style.display = (isApproved || isPosted) ? '' : 'none';
 
-  document.getElementById('btn-post-now').style.display  = isPosted ? 'none' : '';
-  document.getElementById('btn-schedule').style.display  = isPosted ? 'none' : '';
+  // Platform-aware post section
+  const canAutoPost = currentDraftPlatform === 'linkedin' || currentDraftPlatform === 'twitter';
+  document.getElementById('btn-post-now').style.display    = (isPosted || !canAutoPost) ? 'none' : '';
+  document.getElementById('btn-copy-ig').style.display     = (!isPosted && !canAutoPost) ? '' : 'none';
+  document.getElementById('btn-schedule').style.display    = (isPosted || !canAutoPost) ? 'none' : '';
   document.getElementById('btn-mark-posted').style.display = isPosted ? 'none' : '';
-  document.getElementById('post-result').textContent     = '';
-  document.getElementById('post-result').className       = 'post-result';
+  document.getElementById('modal-post-divider').textContent =
+    `Post to ${PLATFORM_LABELS[currentDraftPlatform] || currentDraftPlatform}`;
+  document.getElementById('post-result').textContent = '';
+  document.getElementById('post-result').className   = 'post-result';
 
-  // Pre-fill schedule datetime to next hour
-  if (!isPosted) {
+  if (!isPosted && canAutoPost) {
     const next = new Date(Date.now() + 3600000);
     next.setMinutes(0, 0, 0);
-    document.getElementById('schedule-datetime').value =
-      next.toISOString().slice(0, 16);
+    document.getElementById('schedule-datetime').value = next.toISOString().slice(0, 16);
   }
 
-  // Show posted link if already on LinkedIn
-  if (isPosted && d.li_post_url) {
-    const result = document.getElementById('post-result');
-    result.className = 'post-result success';
-    result.innerHTML = `✅ Live on LinkedIn: <a href="${d.li_post_url}" target="_blank" style="color:var(--green)">View post →</a>`;
+  // Show posted URL for the correct platform
+  if (isPosted) {
+    const url = d.li_post_url || d.tw_post_url || null;
+    if (url) {
+      const label = currentDraftPlatform === 'twitter' ? 'View on Twitter →' : 'View on LinkedIn →';
+      const result = document.getElementById('post-result');
+      result.className = 'post-result success';
+      result.innerHTML = `✅ Posted: <a href="${url}" target="_blank" style="color:var(--green)">${label}</a>`;
+    }
   }
 
   document.getElementById('modal-overlay').classList.add('open');
-  textarea.focus();
+  if (!isThread) textarea.focus();
+}
+
+function renderThreadEditor(tweets) {
+  const container = document.getElementById('modal-thread-container');
+  container.innerHTML = '';
+  tweets.forEach((text, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'thread-tweet-wrap';
+
+    const header = document.createElement('div');
+    header.className = 'thread-tweet-label';
+    header.textContent = `${i + 1} / ${tweets.length}`;
+
+    const ta = document.createElement('textarea');
+    ta.className = 'thread-tweet-textarea';
+    ta.value = text;
+    ta.maxLength = 280;
+
+    const counter = document.createElement('div');
+    counter.className = 'char-count';
+    counter.textContent = `${text.length} / 260`;
+
+    ta.addEventListener('input', () => {
+      currentThreadTweets[i] = ta.value;
+      counter.textContent = `${ta.value.length} / 260`;
+      counter.classList.toggle('over', ta.value.length > 260);
+    });
+
+    wrap.appendChild(header);
+    wrap.appendChild(ta);
+    wrap.appendChild(counter);
+    container.appendChild(wrap);
+  });
 }
 
 function closeModal() {
   document.getElementById('modal-overlay').classList.remove('open');
-  currentDraftId = null;
+  currentDraftId       = null;
+  currentDraftPlatform = 'linkedin';
+  currentThreadTweets  = null;
 }
 
 function updateCharCount() {
   const ta    = document.getElementById('modal-content');
   const count = ta.value.length;
   const el    = document.getElementById('char-count');
-  el.textContent = `${count} / 3000`;
-  el.classList.toggle('over', count > 3000);
+  el.textContent = `${count} / ${currentCharLimit}`;
+  el.classList.toggle('over', count > currentCharLimit);
 }
 
 async function copyDraftContent(content) {
@@ -449,13 +558,15 @@ async function approveDraft() {
   if (!currentDraftId) return;
   try {
     const content = document.getElementById('modal-content').value;
-    await api(`/api/drafts/${currentDraftId}`, 'PATCH', { status: 'approved', content });
+    const body = { status: 'approved', content };
+    if (currentThreadTweets) body.thread_tweets = currentThreadTweets;
+    await api(`/api/drafts/${currentDraftId}`, 'PATCH', body);
     toast('✅ Approved! Post now or schedule below.');
-    document.getElementById('btn-approve').style.display     = 'none';
+    document.getElementById('btn-approve').style.display        = 'none';
     document.getElementById('modal-post-section').style.display = '';
-    document.getElementById('btn-post-now').style.display    = '';
-    document.getElementById('btn-schedule').style.display    = '';
-    document.getElementById('btn-mark-posted').style.display = '';
+    document.getElementById('btn-post-now').style.display       = '';
+    document.getElementById('btn-schedule').style.display       = '';
+    document.getElementById('btn-mark-posted').style.display    = '';
     currentDraftStatus = 'approved';
     loadStats();
     refreshCurrentView();
@@ -524,11 +635,39 @@ function refreshCurrentView() {
 }
 
 // ── Generate ──────────────────────────────────────────────────────────────────
+function updateGenFormForPlatform(platform) {
+  // Update pillar dropdown — only show pillars available for this platform
+  const pillarEl = document.getElementById('gen-pillar');
+  const currentPillar = pillarEl.value;
+  pillarEl.innerHTML = '';
+  options.pillars
+    .filter(p => !p.platforms || p.platforms.includes(platform))
+    .forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.key;
+      opt.textContent = p.label;
+      if (p.key === currentPillar) opt.selected = true;
+      pillarEl.appendChild(opt);
+    });
+
+  // Update format dropdown — only show formats for this platform
+  const formatEl = document.getElementById('gen-format');
+  formatEl.innerHTML = '';
+  options.formats
+    .filter(f => (f.platform || 'linkedin') === platform)
+    .forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.key;
+      opt.textContent = f.label;
+      formatEl.appendChild(opt);
+    });
+}
+
 async function loadOptions() {
   options = await api('/api/generate/options');
 
-  // Populate pillar filters
-  ['filter-pillar', 'all-filter-pillar', 'gen-pillar'].forEach(id => {
+  // Populate pillar filters in status views (all pillars)
+  ['filter-pillar', 'all-filter-pillar', 'approved-filter-pillar', 'posted-filter-pillar'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     options.pillars.forEach(p => {
@@ -539,13 +678,8 @@ async function loadOptions() {
     });
   });
 
-  const genFormat = document.getElementById('gen-format');
-  options.formats.forEach(f => {
-    const opt = document.createElement('option');
-    opt.value = f.key;
-    opt.textContent = f.label;
-    genFormat.appendChild(opt);
-  });
+  // Generate form: initialize for default platform (linkedin)
+  updateGenFormForPlatform('linkedin');
 }
 
 async function generateSingle() {
@@ -553,13 +687,14 @@ async function generateSingle() {
   btn.disabled = true;
   btn.textContent = '✨ Generating...';
   try {
-    const pillarKey   = document.getElementById('gen-pillar').value;
-    const formatKey   = document.getElementById('gen-format').value;
-    const profileType = document.getElementById('gen-profile').value;
+    const platform     = document.getElementById('gen-platform').value;
+    const pillarKey    = document.getElementById('gen-pillar').value;
+    const formatKey    = document.getElementById('gen-format').value;
+    const profileType  = document.getElementById('gen-profile').value;
     const extraContext = document.getElementById('gen-context').value.trim();
-    const newsItemId  = document.getElementById('gen-news-id').value;
+    const newsItemId   = document.getElementById('gen-news-id').value;
     await api('/api/generate/single', 'POST', {
-      pillarKey, formatKey, profileType,
+      platform, pillarKey, formatKey, profileType,
       extraContext: extraContext || undefined,
       newsItemId: newsItemId ? +newsItemId : undefined,
     });
@@ -602,7 +737,19 @@ async function fetchNews() {
   }
 }
 
-// ── LinkedIn account status ────────────────────────────────────────────────────
+// ── Instagram copy caption ────────────────────────────────────────────────────
+async function copyIgCaption() {
+  const content = document.getElementById('modal-content').value;
+  try {
+    await navigator.clipboard.writeText(content);
+    document.getElementById('copy-hint').classList.add('visible');
+    toast('📸 Caption copied! Open Instagram → New Post → paste caption.');
+  } catch {
+    toast('Copy failed — select and copy manually');
+  }
+}
+
+// ── LinkedIn account status ───────────────────────────────────────────────────
 let liAccounts = [];
 
 async function loadLinkedInStatus() {
@@ -612,7 +759,7 @@ async function loadLinkedInStatus() {
     liAccounts = [];
   }
 
-  ['aram', 'aidin'].forEach(account => {
+  ['aram', 'aidin', 'company'].forEach(account => {
     const token = liAccounts.find(a => a.account === account);
     const dot   = document.getElementById(`li-dot-${account}`);
     const btn   = document.getElementById(`li-btn-${account}`);
@@ -642,6 +789,67 @@ async function loadLinkedInStatus() {
   });
 }
 
+// ── Twitter account status ────────────────────────────────────────────────────
+let twAccounts = [];
+
+async function loadTwitterStatus() {
+  try {
+    twAccounts = await api('/api/twitter/status');
+  } catch {
+    twAccounts = [];
+  }
+
+  ['aram', 'aidin'].forEach(account => {
+    const token = twAccounts.find(a => a.account === account);
+    const dot   = document.getElementById(`tw-dot-${account}`);
+    const btn   = document.getElementById(`tw-btn-${account}`);
+    const row   = document.getElementById(`tw-acc-${account}`);
+    if (!dot || !btn || !row) return;
+
+    const existing = row.querySelector('.li-acc-expiry');
+    if (existing) existing.remove();
+
+    if (token && !token.is_expired) {
+      dot.className   = `li-acc-dot ${token.expires_in_days !== null && token.expires_in_days <= 7 ? 'expiring' : 'connected'}`;
+      btn.textContent = 'Disconnect';
+      btn.className   = 'li-acc-btn disconnect-btn';
+      btn.onclick     = () => disconnectTwitter(account);
+
+      const expiry = document.createElement('div');
+      expiry.className   = 'li-acc-expiry';
+      expiry.textContent = token.expires_in_days !== null && token.expires_in_days <= 7
+        ? `⚠️ Expires in ${token.expires_in_days}d`
+        : `✓ @${token.username || account}${token.expires_in_days !== null ? ` · ${token.expires_in_days}d` : ''}`;
+      row.appendChild(expiry);
+    } else {
+      dot.className   = 'li-acc-dot disconnected';
+      btn.textContent = 'Connect';
+      btn.className   = 'li-acc-btn';
+      btn.onclick     = () => connectTwitter(account);
+    }
+  });
+}
+
+function connectTwitter(account) {
+  const win = window.open(`/api/twitter/auth?account=${account}`, '_blank', 'width=600,height=700');
+  const poll = setInterval(async () => {
+    if (win && win.closed) {
+      clearInterval(poll);
+      await loadTwitterStatus();
+      toast(`✅ Twitter account "${account}" connected`);
+    }
+  }, 1000);
+}
+
+async function disconnectTwitter(account) {
+  if (!confirm(`Disconnect Twitter account "${account}"?`)) return;
+  try {
+    await api(`/api/twitter/disconnect/${account}`, 'DELETE');
+    toast(`Disconnected ${account}`);
+    await loadTwitterStatus();
+  } catch (err) { toast(`Error: ${err.message}`); }
+}
+
 function connectLinkedIn(account) {
   const win = window.open(`/api/linkedin/auth?account=${account}`, '_blank', 'width=600,height=700');
   const poll = setInterval(async () => {
@@ -662,20 +870,24 @@ async function disconnectLinkedIn(account) {
   } catch (err) { toast(`Error: ${err.message}`); }
 }
 
-// ── LinkedIn post now ──────────────────────────────────────────────────────────
+// ── LinkedIn post now ─────────────────────────────────────────────────────────
 async function postNow() {
   if (!currentDraftId) return;
   const btn    = document.getElementById('btn-post-now');
   const result = document.getElementById('post-result');
   btn.disabled    = true;
   btn.textContent = '🚀 Posting...';
-  result.className = 'post-result';
+  result.className   = 'post-result';
   result.textContent = '';
   try {
-    const data = await api(`/api/linkedin/post/${currentDraftId}`, 'POST');
+    const endpoint = currentDraftPlatform === 'twitter'
+      ? `/api/twitter/post/${currentDraftId}`
+      : `/api/linkedin/post/${currentDraftId}`;
+    const data = await api(endpoint, 'POST');
+    const viewLabel = currentDraftPlatform === 'twitter' ? 'View on Twitter →' : 'View on LinkedIn →';
     result.className = 'post-result success';
     result.innerHTML = data.postUrl
-      ? `✅ Posted! <a href="${data.postUrl}" target="_blank" style="color:var(--green)">View on LinkedIn →</a>`
+      ? `✅ Posted! <a href="${data.postUrl}" target="_blank" style="color:var(--green)">${viewLabel}</a>`
       : '✅ Posted successfully!';
     currentDraftStatus = 'posted';
     document.getElementById('btn-approve').style.display  = 'none';
@@ -694,7 +906,7 @@ async function postNow() {
   }
 }
 
-// ── LinkedIn schedule ──────────────────────────────────────────────────────────
+// ── LinkedIn schedule ─────────────────────────────────────────────────────────
 async function schedulePost() {
   if (!currentDraftId) return;
   const dt = document.getElementById('schedule-datetime').value;
@@ -702,7 +914,10 @@ async function schedulePost() {
   const scheduledFor = new Date(dt).toISOString();
   const result       = document.getElementById('post-result');
   try {
-    await api(`/api/linkedin/schedule/${currentDraftId}`, 'POST', { scheduledFor });
+    const scheduleEndpoint = currentDraftPlatform === 'twitter'
+      ? `/api/twitter/schedule/${currentDraftId}`
+      : `/api/linkedin/schedule/${currentDraftId}`;
+    await api(scheduleEndpoint, 'POST', { scheduledFor });
     result.className   = 'post-result success';
     result.textContent = `✅ Scheduled for ${formatDate(scheduledFor)} — will post automatically.`;
     toast('🗓 Scheduled!');
@@ -735,19 +950,14 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => showView(btn.dataset.view));
 });
 
-document.getElementById('btn-view-list').addEventListener('click', () => {
-  allPostsViewMode = 'list';
-  document.getElementById('btn-view-list').classList.add('active');
-  document.getElementById('btn-view-grid').classList.remove('active');
-  loadAllPosts();
-});
-
-document.getElementById('btn-view-grid').addEventListener('click', () => {
-  allPostsViewMode = 'grid';
-  document.getElementById('btn-view-grid').classList.add('active');
-  document.getElementById('btn-view-list').classList.remove('active');
-  loadAllPosts();
-});
+// View toggles — All Posts
+setupToggle('all', 'btn-view-list', 'btn-view-grid', loadAllPosts);
+// View toggles — Pending
+setupToggle('drafts', 'btn-drafts-list', 'btn-drafts-grid', loadDrafts);
+// View toggles — Approved
+setupToggle('approved', 'btn-approved-list', 'btn-approved-grid', loadApproved);
+// View toggles — Posted
+setupToggle('posted', 'btn-posted-list', 'btn-posted-grid', loadPosted);
 
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('modal-overlay').addEventListener('click', (e) => {
@@ -759,6 +969,7 @@ document.getElementById('btn-approve').addEventListener('click', approveDraft);
 document.getElementById('btn-reject').addEventListener('click', rejectDraft);
 document.getElementById('btn-regen').addEventListener('click', regenDraft);
 document.getElementById('btn-copy').addEventListener('click', copyModalContent);
+document.getElementById('btn-copy-ig').addEventListener('click', copyIgCaption);
 document.getElementById('btn-post-now').addEventListener('click', postNow);
 document.getElementById('btn-schedule').addEventListener('click', schedulePost);
 document.getElementById('btn-mark-posted').addEventListener('click', markPosted);
@@ -767,13 +978,20 @@ document.getElementById('btn-generate-all').addEventListener('click', generateBa
 document.getElementById('btn-ingest-news').addEventListener('click', fetchNews);
 document.getElementById('btn-generate-single').addEventListener('click', generateSingle);
 
+// Filter changes
 document.getElementById('filter-profile').addEventListener('change', loadDrafts);
 document.getElementById('filter-pillar').addEventListener('change', loadDrafts);
+document.getElementById('approved-filter-profile').addEventListener('change', loadApproved);
+document.getElementById('approved-filter-pillar').addEventListener('change', loadApproved);
+document.getElementById('posted-filter-profile').addEventListener('change', loadPosted);
+document.getElementById('posted-filter-pillar').addEventListener('change', loadPosted);
 document.getElementById('filter-news-category').addEventListener('change', loadNews);
 document.getElementById('toggle-unused').addEventListener('change', loadNews);
 document.getElementById('all-filter-status').addEventListener('change', loadAllPosts);
 document.getElementById('all-filter-profile').addEventListener('change', loadAllPosts);
 document.getElementById('all-filter-pillar').addEventListener('change', loadAllPosts);
+document.getElementById('all-filter-platform').addEventListener('change', loadAllPosts);
+document.getElementById('gen-platform').addEventListener('change', (e) => updateGenFormForPlatform(e.target.value));
 
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
@@ -792,7 +1010,8 @@ document.addEventListener('keydown', (e) => {
   loadStats();
   loadAllPosts();
   loadLinkedInStatus();
+  loadTwitterStatus();
   setInterval(loadStats, 30000);
-  // Refresh LinkedIn token status every 5 minutes
   setInterval(loadLinkedInStatus, 5 * 60 * 1000);
+  setInterval(loadTwitterStatus, 5 * 60 * 1000);
 })();

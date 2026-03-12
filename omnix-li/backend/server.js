@@ -10,6 +10,7 @@ import draftsRouter   from './routes/drafts.js';
 import newsRouter     from './routes/news.js';
 import generateRouter from './routes/generate.js';
 import linkedinRouter from './routes/linkedin.js';
+import twitterRouter  from './routes/twitter.js';
 import { initTelegramBot } from './services/telegram.js';
 import { startScheduler }  from './services/scheduler.js';
 import { runMigrations }   from './db/migrate.js';
@@ -30,6 +31,7 @@ app.use('/api/drafts',   draftsRouter);
 app.use('/api/news',     newsRouter);
 app.use('/api/generate', generateRouter);
 app.use('/api/linkedin', linkedinRouter);
+app.use('/api/twitter',  twitterRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -32,6 +32,12 @@ TELEGRAM_ADMIN_ID=
 # Your info
 FOUNDER_NAME=<your name>
 COMPANY_NAME=Omnix
+
+# Twitter/X (get from developer.twitter.com → your app → OAuth 2.0 settings)
+TW_CLIENT_ID=
+TW_CLIENT_SECRET=
+# Auto-post Twitter drafts without manual approval (true/false, default: false)
+TW_AUTO_POST=true
 ```
 
 ### Azure AI Foundry endpoint format

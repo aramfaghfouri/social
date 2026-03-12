@@ -4,7 +4,7 @@ import dotenv            from 'dotenv';
 dotenv.config();
 
 const LI_API_BASE      = 'https://api.linkedin.com';
-const LI_VERSION       = '202411';
+const LI_VERSION       = '202506';
 
 // Derive org ID from LI_COMPANY_URL: https://www.linkedin.com/company/93287763
 function getOrgId() {
@@ -60,9 +60,7 @@ function buildPostBody(authorUrn, content) {
 // personal → use Aram's token (FOUNDER_1) by default
 // company  → use same token but post as org
 function resolveAccountLabel(profileType) {
-  return profileType === 'company' ? 'aram' : 'aram';
-  // When Aidin's token is connected, drafts authored by Aidin can use 'aidin'
-  // Expand this logic when multiple personal accounts are connected
+  return profileType === 'company' ? 'company' : 'aram';
 }
 
 // ── Post a draft to LinkedIn ───────────────────────────────────────────────────
@@ -79,15 +77,18 @@ export async function postDraftToLinkedIn(draftId) {
     throw new Error(`No valid LinkedIn token for account "${accountLabel}". Please connect via the dashboard.`);
   }
 
-  // Get person ID for this account
-  const tokenRes = await query('SELECT person_id FROM li_tokens WHERE account_label = $1', [accountLabel]);
-  const personId = tokenRes.rows[0]?.person_id;
-  if (!personId) throw new Error(`No person_id stored for account "${accountLabel}"`);
-
   // Determine author URN
-  const authorUrn = draft.profile_type === 'company'
-    ? `urn:li:organization:${getOrgId()}`
-    : `urn:li:person:${personId}`;
+  let authorUrn;
+  if (draft.profile_type === 'company') {
+    const orgId = getOrgId();
+    if (!orgId) throw new Error('LI_COMPANY_URL is not set — cannot post as company');
+    authorUrn = `urn:li:organization:${orgId}`;
+  } else {
+    const tokenRes = await query('SELECT person_id FROM li_tokens WHERE account_label = $1', [accountLabel]);
+    const personId = tokenRes.rows[0]?.person_id;
+    if (!personId) throw new Error(`No person_id stored for account "${accountLabel}"`);
+    authorUrn = `urn:li:person:${personId}`;
+  }
 
   console.log(`[linkedin] Posting draft ${draftId} as ${authorUrn}`);
 
@@ -126,6 +127,7 @@ export async function processScheduledPosts() {
   const res = await query(
     `SELECT id FROM content_drafts
      WHERE status = 'approved'
+       AND platform = 'linkedin'
        AND scheduled_for IS NOT NULL
        AND scheduled_for <= NOW()`
   );

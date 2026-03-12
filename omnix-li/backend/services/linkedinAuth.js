@@ -6,14 +6,34 @@ const LI_AUTH_URL  = 'https://www.linkedin.com/oauth/v2/authorization';
 const LI_TOKEN_URL = 'https://www.linkedin.com/oauth/v2/accessToken';
 const LI_API_BASE  = 'https://api.linkedin.com';
 
-const SCOPES = [
-  'w_member_social',
-  'w_organization_social',
-  'r_basicprofile',
-  'r_organization_social',
-  'openid',
-  'profile',
+const SCOPES_PERSONAL = [
+  'openid',                // identity after login
+  'profile',               // name, photo
+  'email',                 // email address
+  'w_member_social',       // post as personal profile
+  'w_organization_social', // post as company page
 ].join(' ');
+
+const SCOPES_ORG = [
+  'w_organization_social', // post as company page
+].join(' ');
+
+function getScopes(accountLabel) {
+  return accountLabel === 'company' ? SCOPES_ORG : SCOPES_PERSONAL;
+}
+
+function getCredentials(accountLabel) {
+  if (accountLabel === 'company') {
+    return {
+      clientId:     process.env.LI_CLIENT_ID_ORG,
+      clientSecret: process.env.LI_PRIMARY_CLIENT_SECRET_ORG,
+    };
+  }
+  return {
+    clientId:     process.env.LI_CLIENT_ID,
+    clientSecret: process.env.LI_PRIMARY_CLIENT_SECRET,
+  };
+}
 
 // In-memory state store for CSRF protection (state param → account label)
 const pendingStates = new Map();
@@ -29,12 +49,13 @@ export function getAuthUrl(accountLabel) {
   // Clean up after 10 min
   setTimeout(() => pendingStates.delete(state), 10 * 60 * 1000);
 
+  const { clientId } = getCredentials(accountLabel);
   const params = new URLSearchParams({
     response_type: 'code',
-    client_id:     process.env.LI_CLIENT_ID,
+    client_id:     clientId,
     redirect_uri:  getRedirectUri(),
     state,
-    scope:         SCOPES,
+    scope:         getScopes(accountLabel),
   });
 
   return { url: `${LI_AUTH_URL}?${params}`, state };
@@ -45,13 +66,14 @@ export function resolveState(state) {
 }
 
 // ── Exchange code for tokens ───────────────────────────────────────────────────
-export async function exchangeCode(code) {
+export async function exchangeCode(code, accountLabel = 'aram') {
+  const { clientId, clientSecret } = getCredentials(accountLabel);
   const params = new URLSearchParams({
     grant_type:    'authorization_code',
     code,
     redirect_uri:  getRedirectUri(),
-    client_id:     process.env.LI_CLIENT_ID,
-    client_secret: process.env.LI_PRIMARY_CLIENT_SECRET,
+    client_id:     clientId,
+    client_secret: clientSecret,
   });
 
   const res = await fetch(LI_TOKEN_URL, {
@@ -97,7 +119,7 @@ export async function saveTokens({ accountLabel, personId, personName, accessTok
        refresh_expires_at = EXCLUDED.refresh_expires_at,
        scopes             = EXCLUDED.scopes,
        updated_at         = NOW()`,
-    [accountLabel, personId, personName, accessToken, refreshToken, expiresAt, refreshExpiresAt, SCOPES]
+    [accountLabel, personId, personName, accessToken, refreshToken, expiresAt, refreshExpiresAt, getScopes(accountLabel)]
   );
 }
 
@@ -105,11 +127,12 @@ export async function saveTokens({ accountLabel, personId, personName, accessTok
 async function refreshToken(row) {
   if (!row.refresh_token) throw new Error(`No refresh token for ${row.account_label}`);
 
+  const { clientId, clientSecret } = getCredentials(row.account_label);
   const params = new URLSearchParams({
     grant_type:    'refresh_token',
     refresh_token: row.refresh_token,
-    client_id:     process.env.LI_CLIENT_ID,
-    client_secret: process.env.LI_PRIMARY_CLIENT_SECRET,
+    client_id:     clientId,
+    client_secret: clientSecret,
   });
 
   const res = await fetch(LI_TOKEN_URL, {
@@ -136,7 +159,11 @@ async function refreshToken(row) {
 export async function getValidToken(accountLabel) {
   const res = await query('SELECT * FROM li_tokens WHERE account_label = $1', [accountLabel]);
   const row = res.rows[0];
-  if (!row) return null;
+  if (!row) {
+    console.warn(`[linkedin] No token row found for "${accountLabel}"`);
+    return null;
+  }
+  console.log(`[linkedin] Token found for "${accountLabel}" expires_at=${row.expires_at} has_token=${!!row.access_token}`);
 
   const msUntilExpiry = new Date(row.expires_at) - Date.now();
 

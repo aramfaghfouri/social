@@ -6,8 +6,8 @@ const router = Router();
 // GET /api/drafts — list drafts with optional filters
 router.get('/', async (req, res) => {
   try {
-    const { status, profile_type, limit = 100, offset = 0 } = req.query;
-    const drafts = await getDrafts({ status, profile_type, limit: +limit, offset: +offset });
+    const { status, profile_type, platform, limit = 100, offset = 0 } = req.query;
+    const drafts = await getDrafts({ status, profile_type, platform, limit: +limit, offset: +offset });
     res.json(drafts);
   } catch (err) {
     res.status(500).json({ error: err.message });
